@@ -13,16 +13,20 @@ import {
   hexDistance,
   kindOf,
   manaIncome,
+  simpleTurn,
+  type Command,
   type GameEvent,
+  type Hex,
   type MatchState,
   type SideId,
+  type TurnAction,
 } from '../src/rules';
 import { autoLoadout, chooseAction as currentAI } from '../src/ai/ai';
 import { chooseAction as baselineAI } from './baseline/ai';
 import { makePlan } from '../src/ai/plan';
 import { hexEq, hexKey, neighbor } from '../src/rules';
 
-const chooseAction = process.env.AI === 'baseline' ? baselineAI : currentAI;
+const chooseAction = (s: MatchState): TurnAction => (process.env.AI === 'baseline' ? simpleTurn(s, baselineAI(s)) : currentAI(s));
 
 /** The Plan metrics (docs/ai-plan.md §7), summed over a game per Side. */
 interface PlanStats {
@@ -118,7 +122,10 @@ it('self-play', () => {
       S.turns++;
       if (me.stranded) S.strandedTurns++;
       const tA = Date.now();
-      const a = chooseAction(st);
+      const turn = chooseAction(st);
+      // the turn as one move and one Command, for these stats: where it ends, and its first Act or Summon
+      const lastMove = [...turn.steps].reverse().find((x) => x.type === 'move') as { to: Hex } | undefined;
+      const a = { ...turn, to: lastMove?.to ?? me.pos, command: (turn.steps.find((x) => x.type !== 'move') ?? { type: 'wait' }) as Command };
       {
         // Plan metrics, measured with the Plan's own definitions (also when the baseline plays)
         const P = planStats[side];
@@ -168,7 +175,7 @@ it('self-play', () => {
         }
       }
       const before = st;
-      const res = applyTurn(st, a);
+      const res = applyTurn(st, turn);
       if (logThis) {
         const dmg = res.events.filter((e) => e.type === 'damage' || e.type === 'death' || e.type === 'summon' || e.type === 'capture').map((e) => {
           if (e.type === 'damage') return `dmg ${kindById.get(e.unitId)?.kind ?? 'obstacle'}#${e.unitId}-${e.amount}`;

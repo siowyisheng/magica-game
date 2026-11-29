@@ -138,6 +138,15 @@ The AV a Unit gets after its turn: the Base Delay, plus half the Base Delay for 
 The UI list of upcoming turns in the order the AV system gives. The acting Unit's icon is shown where its Turn Delay would place it if the Turn ended now.
 _Avoid_: Turn order bar, queue
 
+**End Turn**:
+How a person ends their Unit's Turn: the END TURN button at the bottom of the screen (or Space). While the other Side plays, it reads ENEMY TURN and can't be pressed.
+
+**Summon Panel**:
+The Loadout of the Side played at this screen, always on screen: on its Master's Turn, while a Summon is still possible, clicking a Familiar there starts choosing the hex beside the Master to Summon it onto.
+
+**Info Panel**:
+The details of the Unit or Obstacle under the pointer, always on screen; with nothing pointed at, the last Unit pointed at.
+
 **Turn Marker**:
 The floating marker over the Unit whose turn it is: gold, under the words YOUR TURN, when a person at this screen plays it; grey for the AI, the online opponent and in Replays.
 _Avoid_: Cursor, selection ring

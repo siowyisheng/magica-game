@@ -3,7 +3,6 @@ import { Board } from './render/Board';
 import { Timeline } from './ui/Timeline';
 import { EndTurnButton, InfoPanel, SummonPanel } from './ui/Panels';
 import { BottomMenu } from './ui/BottomMenu';
-import { FamiliarCard } from './ui/FamiliarCard';
 import { Hud } from './ui/Hud';
 import { useGame } from './store';
 import { activeUnit, kindOf } from './rules';
@@ -120,7 +119,6 @@ export function App() {
           <Board />
           <Hud />
           <Timeline />
-          <FamiliarCard />
           <PhaseHint />
           <PauseButton />
           <PausedBanner />

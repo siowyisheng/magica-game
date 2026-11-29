@@ -161,7 +161,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* summon detail card */
 .summon-card { width: 250px; pointer-events: none; }
-.placing-card { position: absolute; left: 10px; top: 110px; z-index: 35; pointer-events: none; }
 .sc-tags { display: flex; gap: 6px; align-items: center; margin: 2px 0; }
 .px-icon { vertical-align: -2px; image-rendering: pixelated; }
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 6px; margin: 6px 0; }
@@ -534,8 +533,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .pause-btn { top: 128px; }
 .online-clocks { top: 128px; right: auto; left: 50%; transform: translateX(-50%); }
 .online-planning { top: 128px; }
-.placing-card { top: 50%; left: 10px; transform: translateY(-50%); transition: left 0.25s, right 0.25s; }
-.placing-card.right { left: auto; right: 10px; }
 
 .hud-names b { font-weight: 900; }
 .hud-plan { font-size: 11px; color: #c8d2ff; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -606,7 +603,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   background: linear-gradient(135deg, transparent 50%, #ffffff66 50%, #ffffff66 60%, transparent 60%, transparent 70%, #ffffff66 70%, #ffffff66 80%, transparent 80%);
 }
 .float-body > .window { border: none; box-shadow: none; background: transparent; padding: 0; width: auto; }
-.float-hint { margin-top: 4px; }
+.float-hint { margin-top: 4px; width: 0; min-width: 100%; }
 .summon-float .loadout-grid { display: flex; flex-direction: column; gap: 2px; }
 .summon-float .summon-tile { cursor: default; }
 .summon-float .summon-tile.pickable { cursor: pointer; }

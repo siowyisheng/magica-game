@@ -1081,7 +1081,8 @@ export function evaluate(st: MatchState, side: number, w: W = AI_WEIGHTS): numbe
   let v = 0;
   for (const u of st.units) {
     const k = kindOf(u);
-    const worth = k.isMaster ? 40 + u.hp * 12 : unitValue(u) * (8 + u.hp * 4);
+    // a Master's HP counts by the share left (it has 20, a Familiar 10)
+    const worth = k.isMaster ? 40 + (u.hp * 120) / maxHpOf(u) : unitValue(u) * (8 + u.hp * 4);
     v += u.side === side ? worth : -worth;
   }
   // Stones count for their Mana, not for the Time Limit: the AI never plays for time.

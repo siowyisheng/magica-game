@@ -10,6 +10,7 @@ import {
   classOf,
   CLASS_NAME,
   formatClock,
+  isSignature,
   kindOf,
   maxHpOf,
   signatureStatOf,
@@ -34,6 +35,7 @@ export function InfoContent() {
   const hoverUnitId = useGame((s) => s.hoverUnitId);
   const hoverHex = useGame((s) => s.hoverHex);
   const fromLoadout = useLoadoutHover((s) => s.kind);
+  const phase = useGame((s) => s.phase);
   const last = useRef<number | null>(null);
 
   const at = (h: { q: number; r: number } | null, p: { q: number; r: number }) => !!h && h.q === p.q && h.r === p.r;
@@ -42,6 +44,9 @@ export function InfoContent() {
   if (unit) last.current = unit.id;
 
   if (fromLoadout) return <FamiliarDetail kindId={fromLoadout.id} side={fromLoadout.side} signature={fromLoadout.signature} />;
+  // choosing where to Summon: the Familiar being placed, unless something on the map is pointed at
+  const placing = phase.kind === 'summon' ? match.units.find((u) => u.id === match.activeUnitId) : undefined;
+  if (placing && !unit && !obstacle) return <FamiliarDetail kindId={(phase as { summonKind: string }).summonKind} side={placing.side} signature={isSignature(match, placing.side, (phase as { summonKind: string }).summonKind)} />;
   if (unit) return <UnitCard unitId={unit.id} />;
   if (obstacle) return <ObstacleCard id={obstacle.id} />;
   // nothing hovered: the last Unit hovered while it lives, else this player's Master

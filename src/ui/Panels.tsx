@@ -53,7 +53,8 @@ function FloatPanel({
 }: {
   id: string;
   title: React.ReactNode;
-  width: number;
+  /** Its unscaled width; without one, as wide as its content. */
+  width?: number;
   start: { x: number; y: number; right?: boolean };
   active?: boolean;
   className?: string;
@@ -62,29 +63,33 @@ function FloatPanel({
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<PanelPlace | null>(() => loadPlace(id, { x: NaN, y: NaN, scale: 1 }));
-  const [height, setHeight] = useState(0);
+  const [size, setSize] = useState({ w: width ?? 0, h: 0 });
+  const height = size.h;
+  const w0 = width ?? size.w;
   // first visit: put it where `start` says, inside the board
   useLayoutEffect(() => {
     const board = outer.current?.parentElement;
     if (!board || !place || !Number.isNaN(place.x)) return;
     const W = board.clientWidth;
-    const x = start.right ? W - width - start.x * W : start.x * W;
+    if (!w0) return; // not measured yet
+    const x = start.right ? W - w0 - start.x * W : start.x * W;
     setPlace({ x, y: start.y * board.clientHeight, scale: 1 });
-  }, [place, start.right, start.x, start.y, width]);
+  }, [place, start.right, start.x, start.y, w0]);
   // the content's natural height, for the scaled box
   useEffect(() => {
     const el = inner.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setHeight(el.offsetHeight));
+    const measure = () => setSize((s) => (s.w === el.offsetWidth && s.h === el.offsetHeight ? s : { w: el.offsetWidth, h: el.offsetHeight }));
+    const ro = new ResizeObserver(measure);
     ro.observe(el);
-    setHeight(el.offsetHeight);
+    measure();
     return () => ro.disconnect();
   }, []);
   // keep it on the board when the window shrinks
   const clamp = (p: PanelPlace): PanelPlace => {
     const board = outer.current?.parentElement;
     if (!board) return p;
-    const w = width * p.scale;
+    const w = w0 * p.scale;
     const x = Math.max(-w + 60, Math.min(p.x, board.clientWidth - 60));
     const y = Math.max(0, Math.min(p.y, board.clientHeight - 30));
     return { ...p, x, y };
@@ -100,9 +105,9 @@ function FloatPanel({
       if (mode === 'move') setPlace(clamp({ ...from.place, x: from.place.x + dx, y: from.place.y + dy }));
       else {
         // one scale for both directions: the corner follows the larger pull
-        const w0 = width * from.place.scale;
-        const h0 = (height || 1) * from.place.scale;
-        const k = Math.max((w0 + dx) / w0, (h0 + dy) / h0);
+        const wNow = (w0 || 1) * from.place.scale;
+        const hNow = (height || 1) * from.place.scale;
+        const k = Math.max((wNow + dx) / wNow, (hNow + dy) / hNow);
         setPlace({ ...from.place, scale: Math.max(MIN_SCALE, Math.min(MAX_SCALE, from.place.scale * k)) });
       }
     };
@@ -123,11 +128,11 @@ function FloatPanel({
     <div
       ref={outer}
       className={`float-panel ${active ? 'active' : 'passive'} ${className}`}
-      style={{ left: p?.x ?? 0, top: p?.y ?? 0, width: width * scale, height: height * scale, visibility: p ? 'visible' : 'hidden' }}
+      style={{ left: p?.x ?? 0, top: p?.y ?? 0, width: w0 * scale, height: height * scale, visibility: p ? 'visible' : 'hidden' }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div ref={inner} className="float-inner window" style={{ width, transform: `scale(${scale})` }}>
+      <div ref={inner} className="float-inner window" style={{ width: width ?? 'max-content', transform: `scale(${scale})` }}>
         <div className="float-title" onPointerDown={(e) => drag(e, 'move')}>
           {title}
         </div>
@@ -179,9 +184,9 @@ export function SummonPanel() {
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
   const active = myMaster && ok.size > 0;
   return (
-    <FloatPanel id="summon" title="Summon" width={285} start={{ x: 0.01, y: 0.18, right: true }} active={active} className="summon-float">
+    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.18, right: true }} active={active} className="summon-float">
       <LoadoutGrid side={side} onPick={active ? pickSummon : undefined} canPick={(id) => ok.has(id)} picked={phase.kind === 'summon' ? phase.summonKind : null} />
-      {active && <div className="muted small float-hint">Click a Familiar, then a hex next to your Master.</div>}
+      <div className="muted small float-hint">{active ? 'Click a Familiar, then a hex next to your Master.' : 'On your Master’s turn: click a Familiar to Summon it.'}</div>
     </FloatPanel>
   );
 }
