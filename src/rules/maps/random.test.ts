@@ -127,15 +127,29 @@ describe('random maps', () => {
     }
   });
 
-  it('keep every hex at Height 4 or below', () => {
-    for (const { seed, map } of maps) expect(Math.max(...map.hexes.map((h) => h.height)), `seed ${seed}`).toBeLessThanOrEqual(4);
+  it('keep every hex at Height 3 or below', () => {
+    for (const { seed, map } of maps) expect(Math.max(...map.hexes.map((h) => h.height)), `seed ${seed}`).toBeLessThanOrEqual(3);
   });
 
-  it('put at most 5% of the hexes that aren\'t Pits at Height 4', () => {
+  it('start each Side with its nearest Stone on about 30%, its nearest two on about 20%, mirrored', () => {
+    const counts = { 0: 0, 1: 0, 2: 0 } as Record<number, number>;
     for (const { seed, map } of maps) {
-      const solid = map.hexes.filter((h) => h.terrain !== 'pit');
-      expect(solid.filter((h) => h.height === 4).length / solid.length, `seed ${seed}`).toBeLessThanOrEqual(0.05);
+      const owners = map.stoneOwners ?? [];
+      const green = owners.filter((o) => o.owner === 0);
+      counts[green.length]++;
+      expect(owners.filter((o) => o.owner === 1).length, `seed ${seed}`).toBe(green.length);
+      for (const o of owners) {
+        expect(map.hexes.find((h) => hexKey(h.hex) === hexKey(o.hex))?.terrain, `seed ${seed}`).toBe('stone');
+        // nearer its own Master, never on the symmetry line
+        const own = hexDistance(o.hex, map.spawns[o.owner]);
+        const other = hexDistance(o.hex, map.spawns[1 - o.owner]);
+        expect(own, `seed ${seed}`).toBeLessThan(other);
+      }
     }
+    expect(counts[1] / maps.length).toBeGreaterThan(0.2);
+    expect(counts[1] / maps.length).toBeLessThan(0.4);
+    expect(counts[2] / maps.length).toBeGreaterThan(0.12);
+    expect(counts[2] / maps.length).toBeLessThan(0.28);
   });
 
   it('make every Water Body at least 2 hexes, and one holding a Stone at least 3', () => {
@@ -159,22 +173,11 @@ describe('random maps', () => {
     }
   });
 
-  it('have cliffs (2-Height steps) that a walker can climb round, and rarely a pillar only Fly reaches', () => {
+  it('let a walker reach every dry hex from its Master', () => {
     const walker = { moveTypes: ['walk'] } as unknown as UnitKind;
-    let withCliffs = 0;
-    let withPillars = 0;
     for (const { seed, map } of maps) {
       const byKey = new Map(map.hexes.map((h) => [hexKey(h.hex), h]));
       const dry = (h: (typeof map.hexes)[number]) => h.terrain !== 'pit' && surfaceOf(h, map.waterLevel) === 'land';
-      let cliffs = 0;
-      for (const h of map.hexes.filter(dry)) {
-        for (const d of DIRS) {
-          const n = byKey.get(hexKey(neighbor(h.hex, d)));
-          if (n && dry(n) && h.height - n.height >= 2) cliffs++;
-        }
-      }
-      if (cliffs) withCliffs++;
-      // walk from Green's Master over dry land
       const seen = new Set([hexKey(map.spawns[0])]);
       const queue = [byKey.get(hexKey(map.spawns[0]))!];
       while (queue.length) {
@@ -186,23 +189,8 @@ describe('random maps', () => {
           queue.push(n);
         }
       }
-      // what a walker can't reach is a pillar: 1–2 hexes, 2+ above all around
-      const out = map.hexes.filter((h) => dry(h) && !seen.has(hexKey(h.hex)));
-      if (out.length) withPillars++;
-      expect(out.length, `seed ${seed}`).toBeLessThanOrEqual(4);
-      for (const h of out) {
-        for (const d of DIRS) {
-          const n = byKey.get(hexKey(neighbor(h.hex, d)));
-          if (!n || n.terrain === 'pit' || out.includes(n)) continue;
-          expect(h.height - n.height, `seed ${seed}: pillar at ${hexKey(h.hex)}`).toBeGreaterThanOrEqual(2);
-        }
-        expect(h.terrain, `seed ${seed}`).not.toBe('stone');
-        expect((map.obstacles ?? []).some((o) => hexKey(o.hex) === hexKey(h.hex))).toBe(false);
-      }
+      expect(map.hexes.filter((h) => dry(h) && !seen.has(hexKey(h.hex))).length, `seed ${seed}`).toBe(0);
     }
-    expect(withCliffs / maps.length).toBeGreaterThan(0.9);
-    expect(withPillars / maps.length).toBeGreaterThan(0.1);
-    expect(withPillars / maps.length).toBeLessThan(0.4);
   });
 
   it('vary the amount and shape of water: one body or many, broad or thin', () => {

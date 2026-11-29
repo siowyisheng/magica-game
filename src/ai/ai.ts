@@ -33,7 +33,8 @@ import {
   activeUnit,
   alignmentBonus,
   ALIGN_STAT,
-  resultingFacing,
+  applyStep,
+  draftSteps,
   canSummonAt,
   isSignature,
   summonableKinds,
@@ -46,7 +47,7 @@ import {
   MANA_MAX,
   applyTurn,
   LOADOUT_SIZE,
-  MAX_HP,
+  maxHpOf,
 } from '../rules';
 import { pathDistance } from './pathdist';
 import { arriveTurns, ENEMY_STONE_SHARE, GUARD_SHARE, hitReach, makePlan } from './plan';
@@ -237,11 +238,22 @@ function approxDamage(state: MatchState, e: Unit, me: Unit, h: Hex, f: Dir): num
 
 interface Candidate {
   action: TurnAction;
+  /** Where the Unit ends its Turn. */
+  end: Hex;
   score: number;
   /** What its threat and death risk cost (already in `score`). */
   safety?: number;
   /** A Master surely killed before its next turn there. */
   doomed?: boolean;
+  /** Bookkeeping for the moves built on it: its position value, Turn Delay, the enemies it takes out, its Command. */
+  pos?: number;
+  delay?: number;
+  gone?: Set<number>;
+  command?: Command;
+  /** A Master's Act and Summon together. */
+  combo?: boolean;
+  /** Built on another candidate by moving again after its Command. */
+  followUp?: boolean;
 }
 
 /**
@@ -368,7 +380,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
         if (!goesBefore({ kind: k.id, side: enemyMasterU.side, id: state.nextUnitId }, enemyMasterU.av + turnDelay(k, true, true), delay)) continue;
         const odds = reachOdds(k.stats.mov + hitReach(k) - fromSpawn);
         if (odds <= 0) continue;
-        const v: Unit = { id: -99, kind: k.id, side: enemyMasterU.side, pos: neighbor(h, facingToward(h, enemyMasterU.pos)), facing: 0, hp: MAX_HP, av: 0, stranded: false, ...(k.asSignature ? { signature: true } : {}) };
+        const v: Unit = { id: -99, kind: k.id, side: enemyMasterU.side, pos: neighbor(h, facingToward(h, enemyMasterU.pos)), facing: 0, hp: maxHpOf({ kind: k.id }), av: 0, stranded: false, ...(k.asSignature ? { signature: true } : {}) };
         best = Math.max(best, odds * approxDamage(state, v, me, h, f));
       }
       total += best;
@@ -533,7 +545,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
       hp -= parts.reduce((a, p) => a + (t > p.arrive ? p.dmg : 0), 0);
       if (hp <= 0) break;
       v += hp / me.hp;
-      hp = Math.min(MAX_HP, hp + heal); // its own turn starts on the Stone
+      hp = Math.min(maxHpOf(me), hp + heal); // its own turn starts on the Stone
     }
     survivalCache.set(key, v);
     return v;
@@ -566,7 +578,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
       for (const o of objs) minD = Math.min(minD, walk(o, h));
       const job = plan.jobs.get(me.id)?.hex ?? plan.front;
       // a hurt Familiar likes where it holds out longer (cover, a Stone's heal), priced as its own HP
-      if (me.hp < MAX_HP) s += w.ownHp * FAMILIAR_HOLD_OUT * (1 - me.hp / MAX_HP) * survivalTurns(h);
+      if (me.hp < maxHpOf(me)) s += w.ownHp * FAMILIAR_HOLD_OUT * (1 - me.hp / maxHpOf(me)) * survivalTurns(h);
       s -= w.approach * pressure * (w.nearPull * minD + (job ? w.jobPull * walk(job, h) : 0));
     }
     return s;
@@ -618,7 +630,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
             for (let hr = 0; hr < w.alignmentHours; hr++) sum += alignmentBonus(s.alignment, state.clock + hr * 60) / ALIGN_STAT;
             v *= 1 + w.alignmentValue * Math.max(-1, Math.min(1, sum / w.alignmentHours));
           }
-          if (income - s.cost / 8 < 0) v -= w.summonNegativeIncome;
+          if (state.upkeep && income - s.cost / 8 < 0) v -= w.summonNegativeIncome;
           return { kind: s, value: v };
         })
         .sort((a, b) => b.value - a.value || a.kind.cost - b.kind.cost)
@@ -652,7 +664,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
     if (hit !== undefined) return hit;
     const signature = isSignature(state, me.side, kindId);
     const sk = kindOf({ kind: kindId, signature });
-    const placed: Unit = { id: -98, kind: kindId, side: me.side, pos: h, facing: f, hp: MAX_HP, av: turnDelay(sk, true, true), stranded: false, ...(signature ? { signature } : {}) };
+    const placed: Unit = { id: -98, kind: kindId, side: me.side, pos: h, facing: f, hp: maxHpOf({ kind: kindId }), av: turnDelay(sk, true, true), stranded: false, ...(signature ? { signature } : {}) };
     const view: MatchState = { ...state, units: [...state.units.map((u) => (u.id === me.id ? { ...u, pos: dest, facing: f } : u)), placed] };
     let saved = 0;
     for (const e of reaches) {
@@ -668,16 +680,58 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
     return saved;
   };
 
+  /**
+   * What standing at `h` until its next turn (at `delay`) costs this Unit, facing the
+   * safest way: one safety curve for every Unit. Each HP it may lose costs a little,
+   * losses that leave it near death cost steeply, and death ends the curve (graded by
+   * how sure it is). A Master prices HP as a budget (masterHpCost, cheap) against a
+   * comfort margin; a Familiar prices it as its own worth (ownHp × value, less when its
+   * side is ahead), convex over its whole HP. `blocked`: first-round damage a Familiar
+   * summoned beside it would block.
+   */
+  const safetyAt = (h: Hex, delay: number, gone: Set<number>, blocked = 0): { facing: Dir; safety: number; doomed: boolean } => {
+    const best = bestFacing(h, delay, gone);
+    const facing = best.facing;
+    const threat = Math.max(0, best.threat - blocked);
+    const v = unitValue(me);
+    const lost = Math.min(threat, me.hp);
+    let safety = 0;
+    let deathCost: number;
+    if (kind.isMaster) {
+      const margin = me.hp + recovery(h) - lost;
+      safety += w.masterHpCost * lost + w.masterRisk * Math.max(0, comfort - margin) ** 2;
+      deathCost = w.masterDeathRisk;
+    } else {
+      const x = lost / me.hp;
+      safety += w.ownHp * v * boldness * me.hp * (x + x * x) / 2;
+      deathCost = w.deathRisk * v;
+    }
+    let doomed = false;
+    if (threat >= me.hp) {
+      // full when enemies acting first kill it by their real path this turn; less when it needs
+      // the round after, a straight-line guess or a summon
+      const sure = Math.max(0, danger(h, facing, delay, gone).sure - blocked);
+      doomed = sure >= me.hp;
+      safety += deathCost * (doomed ? 1 : w.unsureDeath + (1 - w.unsureDeath) * (sure / me.hp));
+    }
+    return { facing, safety, doomed };
+  };
+  /** Each destination's value to stand on (position less safety), from its Wait candidate. */
+  const station = new Map<string, number>();
+
   for (const dest of dests) {
     const pos = positionalScore(dest);
     const commands: Command[] = [{ type: 'wait' }];
-    if (!me.stranded || !hexEq(dest, me.pos)) {
+    const turn = state.turn;
+    if (!me.stranded || !hexEq(dest, me.pos) || turn?.moved) {
       const view: MatchState = { ...state, units: state.units.map((u) => (u.id === me.id ? { ...u, pos: dest } : u)) };
       const ab = kind.ability;
-      if (ab.kind === 'water') {
+      if (turn?.acted) {
+        // it has acted this Turn already
+      } else if (ab.kind === 'water') {
         if (canCastWater(state, ab.delta)) commands.push({ type: 'act', target: dest });
       } else for (const h of abilityTargetHexes(state, me, dest)) commands.push({ type: 'act', target: h });
-      for (const sk of summonKinds) {
+      if (!turn?.summoned) for (const sk of summonKinds) {
         for (const d of DIRS) {
           const h = neighbor(dest, d);
           if (!canSummonAt(view, sk.kind, dest, h, me.id)) continue;
@@ -687,7 +741,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
     }
 
     for (const command of commands) {
-      const draft: TurnAction = { unitId: me.id, to: dest, facing: me.facing, command };
+      const draft = { unitId: me.id, to: dest, command };
       const delay = delayForAction(state, draft);
       let score = pos - w.delay * delay;
       const killed = new Set<number>();
@@ -780,55 +834,76 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
       }
 
       const gone = finished.size ? new Set([...killed, ...finished]) : killed;
-      let facing: Dir;
-      let threat: number;
       /** First-round damage the new Familiar would block (its body in the way of a path or a Direct shot). */
       let blocked = 0;
-      if (command.type === 'summon') {
-        facing = command.dir;
-        threat = threatAt(dest, facing, delay, gone);
-        // a Master in danger: the Familiar it summons stands in the way too
-        if (!light && kind.isMaster && threat >= me.hp) blocked = blockedBy(dest, facing, delay, gone, command.kind, neighbor(dest, command.dir));
-        threat = Math.max(0, threat - blocked);
-      } else {
-        ({ facing, threat } = bestFacing(dest, delay, gone));
-        if (command.type !== 'wait') {
-          // Acting forces Facing toward the target.
-          const forced = resultingFacing(state, { ...draft, facing });
-          if (forced !== facing) {
-            facing = forced;
-            threat = threatAt(dest, facing, delay, gone);
-          }
-        }
+      if (command.type === 'summon' && !light && kind.isMaster) {
+        const t0 = threatAt(dest, command.dir, delay, gone);
+        if (t0 >= me.hp) blocked = blockedBy(dest, command.dir, delay, gone, command.kind, neighbor(dest, command.dir));
       }
-      const v = unitValue(me);
-      // One safety curve for every Unit: each HP it may lose costs a little, losses that leave it
-      // near death cost steeply, and death ends the curve (graded by how sure it is). A Master
-      // prices HP as a budget (masterHpCost, cheap) against a comfort margin; a Familiar prices it
-      // as its own worth (ownHp × value, less when its side is ahead), convex over its whole HP.
-      const lost = Math.min(threat, me.hp);
-      let safety = 0;
-      let deathCost: number;
-      if (kind.isMaster) {
-        const margin = me.hp + recovery(dest) - lost;
-        safety += w.masterHpCost * lost + w.masterRisk * Math.max(0, comfort - margin) ** 2;
-        deathCost = w.masterDeathRisk;
-      } else {
-        const x = lost / me.hp;
-        safety += w.ownHp * v * boldness * me.hp * (x + x * x) / 2;
-        deathCost = w.deathRisk * v;
-      }
-      let doomed = false;
-      if (threat >= me.hp) {
-        // full when enemies acting first kill it by their real path this turn; less when it needs
-        // the round after, a straight-line guess or a summon
-        const sure = Math.max(0, danger(dest, facing, delay, gone).sure - blocked);
-        doomed = sure >= me.hp;
-        safety += deathCost * (doomed ? 1 : w.unsureDeath + (1 - w.unsureDeath) * (sure / me.hp));
-      }
-      score -= safety;
+      // Facing is chosen freely at End Turn: the safest one
+      const at = safetyAt(dest, delay, gone, blocked);
+      score -= at.safety;
+      if (command.type === 'wait') station.set(hexKey(dest), pos - at.safety);
+      candidates.push({ action: { unitId: me.id, steps: draftSteps(state, draft), facing: at.facing }, end: dest, score, safety: at.safety, doomed: at.doomed, pos, delay, gone, command });
+    }
+  }
 
-      candidates.push({ action: { ...draft, facing }, score, safety, doomed });
+  // A Master may Summon and Act in the same Turn: the best of each from the same hex, together.
+  if (kind.isMaster) {
+    const byDest = new Map<string, { act?: Candidate; summon?: Candidate; wait?: Candidate }>();
+    for (const c of candidates) {
+      const k = hexKey(c.end);
+      const e = byDest.get(k) ?? {};
+      const t = c.command!.type;
+      if (t === 'act' && (!e.act || c.score > e.act.score)) e.act = c;
+      if (t === 'summon' && (!e.summon || c.score > e.summon.score)) e.summon = c;
+      if (t === 'wait') e.wait = c;
+      byDest.set(k, e);
+    }
+    for (const { act, summon, wait } of byDest.values()) {
+      if (!act || !summon || !wait) continue;
+      const sCmd = summon.command as Extract<Command, { type: 'summon' }>;
+      const aCmd = act.command as Extract<Command, { type: 'act' }>;
+      // the summon's worth over waiting, less the extra half Base Delay of a second Command
+      const extra = summon.score - wait.score - w.delay * (turnDelay(kind, true, 2) - turnDelay(kind, true, 1));
+      if (extra <= 0) continue;
+      const steps = [...draftSteps(state, { unitId: me.id, to: act.end, command: aCmd }), { type: 'summon' as const, kind: sCmd.kind, dir: sCmd.dir }];
+      candidates.push({ ...act, action: { unitId: me.id, steps, facing: act.action.facing }, score: act.score + extra, command: aCmd, combo: true });
+    }
+  }
+
+  // Moving again after a Command (move in, hit, step back out): the best acting moves try the
+  // spots their remaining Move Points reach, ranked by their value to stand on, the best few
+  // checked with the real Turn Delay and what the hit took off the map.
+  {
+    const acting = candidates.filter((c) => c.command && c.command.type !== 'wait').sort((a, b) => b.score - a.score).slice(0, light ? 3 : 10);
+    for (const c of acting) {
+      let st = state;
+      try {
+        for (const step of c.action.steps) st = applyStep(st, step).state;
+      } catch {
+        continue;
+      }
+      if (st.winner !== null) continue;
+      const after = st.units.find((u) => u.id === me.id);
+      if (!after) continue;
+      const here = station.get(hexKey(c.end));
+      if (here === undefined) continue;
+      const options: { h: Hex; v: number }[] = [];
+      for (const n of reachable(st, after).values()) {
+        if (!n.canEnd || hexEq(n.hex, c.end)) continue;
+        const v = station.get(hexKey(n.hex));
+        if (v !== undefined && v > here) options.push({ h: n.hex, v });
+      }
+      options.sort((a, b) => b.v - a.v);
+      const t = st.turn!;
+      const delay = turnDelay(kind, true, Number(t.acted) + Number(t.summoned));
+      for (const o of options.slice(0, light ? 1 : 3)) {
+        const at = safetyAt(o.h, delay, c.gone ?? new Set());
+        const score = c.score + (c.safety ?? 0) - (c.pos ?? 0) - w.delay * (delay - (c.delay ?? delay)) + positionalScore(o.h) - at.safety;
+        if (score <= c.score) continue;
+        candidates.push({ ...c, action: { unitId: me.id, steps: [...c.action.steps, { type: 'move', to: o.h }], facing: at.facing }, end: o.h, score, safety: at.safety, doomed: at.doomed, followUp: true });
+      }
     }
   }
 
@@ -886,19 +961,19 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
       const dests: Hex[] = [];
       for (const c of candidates) {
         if (dests.length >= w.screenTop) break;
-        if (!done.has(hexKey(c.action.to)) && !dests.some((d) => hexEq(d, c.action.to))) dests.push(c.action.to);
+        if (!done.has(hexKey(c.end)) && !dests.some((d) => hexEq(d, c.end))) dests.push(c.end);
       }
       if (!dests.length) break;
       for (const d of dests) screenBonus(d);
       for (const c of candidates) {
-        const b = done.get(hexKey(c.action.to));
+        const b = done.get(hexKey(c.end));
         if (b !== undefined && !screened.has(c)) {
           c.score += b;
           screened.add(c);
         }
       }
       candidates.sort((a, b) => b.score - a.score);
-      if (done.has(hexKey(candidates[0].action.to))) break;
+      if (done.has(hexKey(candidates[0].end))) break;
     }
   }
   return { me, candidates };
@@ -934,7 +1009,7 @@ export function chooseAction(state: MatchState, weights: W = AI_WEIGHTS, level?:
     if (!top.length) best = c.score;
     top.push(c);
   }
-  if (top.length === 0) return { unitId: me.id, to: me.pos, facing: me.facing, command: { type: 'wait' } };
+  if (top.length === 0) return { unitId: me.id, steps: [], facing: me.facing };
   // stable order for the tie-break, independent of sort internals
   top.sort((a, b) => JSON.stringify(a.action) < JSON.stringify(b.action) ? -1 : 1);
   const rng = mulberry32(state.rngState ^ (state.turnNumber * 2654435761));
@@ -1006,7 +1081,8 @@ export function evaluate(st: MatchState, side: number, w: W = AI_WEIGHTS): numbe
   let v = 0;
   for (const u of st.units) {
     const k = kindOf(u);
-    const worth = k.isMaster ? 40 + u.hp * 12 : unitValue(u) * (8 + u.hp * 4);
+    // a Master's HP counts by the share left (it has 20, a Familiar 10)
+    const worth = k.isMaster ? 40 + (u.hp * 120) / maxHpOf(u) : unitValue(u) * (8 + u.hp * 4);
     v += u.side === side ? worth : -worth;
   }
   // Stones count for their Mana, not for the Time Limit: the AI never plays for time.

@@ -5,7 +5,8 @@ import {
   type Element,
   type Hex,
   type MatchState,
-  type TurnAction,
+  type Command,
+  type Step,
   type GameEvent,
   type Dir,
   type SideId,
@@ -17,9 +18,10 @@ import {
   kindOf,
   pathTo,
   previewEffects,
-  MAX_HP,
+  maxHpOf,
   reachable,
-  resultingFacing,
+  autoFacing,
+  facingAfterCommand,
   targetAt,
   trajectoryOf,
   isPhysical,
@@ -28,6 +30,8 @@ import {
 export type AnimStep =
   /** `fly`: rise, glide straight to the destination, descend (Fly units). */
   | { kind: 'move'; unitId: number; path: Hex[]; fly: boolean; t0: number; t1: number }
+  /** A friendly Unit the mover walks through: it slides aside (toward `side`, a world-space unit vector) and back. */
+  | { kind: 'nudge'; unitId: number; side: [number, number]; t0: number; t1: number }
   | { kind: 'melee'; unitId: number; from: Hex; target: Hex; t0: number; t1: number }
   | {
       kind: 'projectile';
@@ -45,8 +49,12 @@ export type AnimStep =
   /** A Burst: a shockwave ring expanding from the caster to `radius` hexes. */
   | { kind: 'burst'; at: Hex; radius: number; element: Element | null; t0: number; t1: number }
   /** Master glows and approaches, a light blooms on the hex, the familiar fades in, the Master backs off. */
-  /** A light swells on the Magic Stone (ease in/out); the stone changes colour at the peak. */
-  | { kind: 'capture'; hex: Hex; side: SideId; t0: number; t1: number }
+  /**
+   * Capture: a column of light in the Side Colour rises from the Magic Stone, which takes
+   * the colour with a ring shockwave. A flip (`from`: the Side that held it) first cracks
+   * the old colour and shatters it off, then surges the new one in with a double shockwave.
+   */
+  | { kind: 'capture'; hex: Hex; side: SideId; from: SideId | null; t0: number; t1: number }
   /**
    * Empower: golden motes spiral from the caster to the target, then a column
    * of light rises round the target with sparks climbing it; the ATK bonus
@@ -122,7 +130,12 @@ const MELEE_MS = 520;
 const MELEE_IMPACT = 0.55; // fraction of the melee step when the bonk lands
 const HIT_MS = 220;
 export const SUMMON_MS = 1250;
-export const CAPTURE_MS = 900;
+export const CAPTURE_MS = 1100;
+/** Flipping the other Side's Stone: longer, and doubly satisfying. */
+export const FLIP_MS = 1500;
+/** Fraction of a capture (or flip) step when the Stone shows its new colour. */
+export const CAPTURE_PEAK = 0.45;
+export const FLIP_PEAK = 0.5;
 export const EMPOWER_MS = 950;
 export const STONE_HEAL_MS = 650;
 /** Fraction of the Stone Heal step when the HP goes up. */
@@ -132,22 +145,94 @@ export const EMPOWER_PEAK = 0.6;
 /** Phases of the summon step as fractions of its duration. */
 export const SUMMON_PHASES = { approachEnd: 0.24, lightStart: 0.18, fadeStart: 0.36, fadeEnd: 0.74, backStart: 0.8 } as const;
 
+/** A move's path as the rules take it (the same fixed shortest path its animation shows). */
+function movePath(before: MatchState, unitId: number, to: Hex): Hex[] {
+  return pathTo(reachable(before, getUnit(before, unitId)), to);
+}
+
+/** How long a walking Unit takes to pass a friendly one it walks through: it slides aside and back meanwhile. */
+const NUDGE_LEAD = 0.9;
+
 /**
- * @param skipMove true when the move was already shown (the player's own
- *   move preview), so only the Command plays.
+ * The animation of one step of a Turn: a Move (sliding along its path), the Act or a Summon.
+ * Capture and the next turn's Stone Heal come with End Turn (planEndAnim).
  */
+export function planStepAnim(before: MatchState, step: Step, start: number): TurnAnim {
+  const unit = getUnit(before, before.activeUnitId!);
+  if (step.type === 'move') {
+    const steps: AnimStep[] = [];
+    const path = movePath(before, unit.id, step.to);
+    const fly = fliesKind(unit.kind);
+    const dur = Math.max(MS_PER_HEX, moveDurationMs(unit.kind, path));
+    steps.push({ kind: 'move', unitId: unit.id, path, fly, t0: 0, t1: dur });
+    // walking through a friendly Unit: it steps aside as the mover passes, then back
+    if (!fly)
+      for (let i = 1; i < path.length - 1; i++) {
+        const friend = before.units.find((u) => u.id !== unit.id && hexEq(u.pos, path[i]));
+        if (!friend) continue;
+        const [ax, ay] = worldXY(path[i - 1]);
+        const [bx, by] = worldXY(path[i + 1]);
+        const len = Math.hypot(bx - ax, by - ay) || 1;
+        // perpendicular to the way the mover goes
+        const side: [number, number] = [-(by - ay) / len, (bx - ax) / len];
+        const tPass = i * MS_PER_HEX;
+        steps.push({ kind: 'nudge', unitId: friend.id, side, t0: Math.max(0, tPass - MS_PER_HEX * NUDGE_LEAD), t1: tPass + MS_PER_HEX * NUDGE_LEAD });
+      }
+    return { start, duration: dur, steps, actorId: unit.id, to: step.to, facing: autoFacing(before, unit, step.to), impacts: [] };
+  }
+  return planCommandAnim(before, { unitId: unit.id, to: unit.pos, command: step }, start);
+}
+
+/** Hex centre in the board's world plane (x right, y down the screen). */
+function worldXY(h: Hex): [number, number] {
+  return [Math.sqrt(3) * (h.q + h.r / 2), 1.5 * h.r];
+}
+
 /**
- * @param turnEnd what the turn led to (its events and the state after), so the
- *   next unit's start-of-turn Stone Heal can be shown at the end.
+ * The animation of End Turn: the Capture (or flip) of the Stone the Unit ends on, then
+ * the next unit's start-of-turn Stone Heal, when it actually heals.
  */
-export function planTurnAnim(before: MatchState, action: TurnAction, start: number, skipMove = false, turnEnd?: { events: GameEvent[]; after: MatchState }): TurnAnim {
+export function planEndAnim(before: MatchState, facing: Dir, start: number, turnEnd: { events: GameEvent[]; after: MatchState }): TurnAnim {
+  const unit = getUnit(before, before.activeUnitId!);
+  const steps: AnimStep[] = [];
+  const impacts: Impact[] = [];
+  let t = 0;
+  const cap = turnEnd.events.find((e) => e.type === 'capture');
+  if (cap && cap.type === 'capture') {
+    const from = before.stones.find((st) => hexEq(st.hex, cap.hex))?.owner ?? null;
+    const ms = from === null ? CAPTURE_MS : FLIP_MS;
+    steps.push({ kind: 'capture', hex: cap.hex, side: cap.side, from, t0: t, t1: t + ms });
+    t += ms;
+  }
+  t = stoneHealStep(turnEnd, steps, impacts, t);
+  return { start, duration: t, steps, actorId: unit.id, to: unit.pos, facing, impacts };
+}
+
+function stoneHealStep(turnEnd: { events: GameEvent[]; after: MatchState }, steps: AnimStep[], impacts: Impact[], t: number): number {
+  const sh = turnEnd.events.find((e) => e.type === 'heal' && e.source === 'stone');
+  if (sh && sh.type === 'heal') {
+    const healed = turnEnd.after.units.find((u) => u.id === sh.unitId);
+    if (healed) {
+      steps.push({ kind: 'stoneHeal', unitId: healed.id, hex: healed.pos, t0: t, t1: t + STONE_HEAL_MS });
+      impacts.push({ unitId: healed.id, t: t + STONE_HEAL_MS * STONE_HEAL_PEAK, kind: 'heal', amount: sh.amount, hpAfter: healed.hp, lethal: false });
+      t += STONE_HEAL_MS;
+    }
+  }
+  return t;
+}
+
+/**
+ * A move to `to` (unless `skipMove`) then a Command, as one animation (the AI's and
+ * tests' one-move-one-Command shape; a Turn's steps are planned one at a time).
+ */
+export function planCommandAnim(before: MatchState, action: { unitId: number; to: Hex; command: Command }, start: number, skipMove = false): TurnAnim {
   const unit = getUnit(before, action.unitId);
   const kind = kindOf(unit);
   const steps: AnimStep[] = [];
   let t = 0;
 
   if (!skipMove && !hexEq(unit.pos, action.to)) {
-    const path = pathTo(reachable(before, unit), action.to);
+    const path = movePath(before, unit.id, action.to);
     const dur = Math.max(MS_PER_HEX, moveDurationMs(unit.kind, path));
     steps.push({ kind: 'move', unitId: unit.id, path, fly: fliesKind(unit.kind), t0: t, t1: t + dur });
     t += dur;
@@ -217,7 +302,7 @@ export function planTurnAnim(before: MatchState, action: TurnAction, start: numb
   const impacts: Impact[] = [];
   if (impactT !== null) {
     for (const e of previewEffects(before, action)) {
-      const hpAfter = e.kind === 'heal' ? Math.min(MAX_HP, e.hpBefore + e.amount) : e.kind === 'damage' ? Math.max(0, e.hpBefore - e.amount) : e.hpBefore;
+      const hpAfter = e.kind === 'heal' ? Math.min(maxHpOf(targetHpOf(before, e.unitId)), e.hpBefore + e.amount) : e.kind === 'damage' ? Math.max(0, e.hpBefore - e.amount) : e.hpBefore;
       impacts.push({
         unitId: e.unitId,
         t: impactT,
@@ -248,26 +333,13 @@ export function planTurnAnim(before: MatchState, action: TurnAction, start: numb
     t += SUMMON_MS;
   }
 
-  // Capture: the acting unit ends its turn on a Magic Stone its Side doesn't control.
-  const stone = before.stones.find((st) => hexEq(st.hex, action.to));
-  if (stone && stone.owner !== unit.side) {
-    steps.push({ kind: 'capture', hex: action.to, side: unit.side, t0: t, t1: t + CAPTURE_MS });
-    t += CAPTURE_MS;
-  }
-
-  // the Facing it ends with, taken before it acts: it turns to its target, then swings
-  const facing = resultingFacing(before, action);
-  // the next unit's turn starts: Stone Heal, when it actually heals
-  const sh = turnEnd?.events.find((e) => e.type === 'heal' && e.source === 'stone');
-  if (sh && sh.type === 'heal' && turnEnd) {
-    const healed = turnEnd.after.units.find((u) => u.id === sh.unitId);
-    if (healed) {
-      steps.push({ kind: 'stoneHeal', unitId: healed.id, hex: healed.pos, t0: t, t1: t + STONE_HEAL_MS });
-      impacts.push({ unitId: healed.id, t: t + STONE_HEAL_MS * STONE_HEAL_PEAK, kind: 'heal', amount: sh.amount, hpAfter: healed.hp, lethal: false });
-      t += STONE_HEAL_MS;
-    }
-  }
-
+  // it turns as it arrives (Auto-Facing), then to its target as it acts
+  const facing = facingAfterCommand(before, unit.id, action.to, action.command, autoFacing(before, unit, action.to));
   return { start, duration: t, steps, actorId: unit.id, to: action.to, facing, impacts };
 }
 
+
+/** A Unit or Obstacle by id, for its full HP. */
+function targetHpOf(state: MatchState, id: number): object {
+  return state.units.find((u) => u.id === id) ?? {};
+}

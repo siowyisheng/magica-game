@@ -26,17 +26,18 @@ export function Timeline() {
   const match = useGame((s) => s.match);
   const phase = useGame((s) => s.phase);
   const hoverHex = useGame((s) => s.hoverHex);
-  const hoverCommand = useGame((s) => s.hoverCommand);
-  const hoverUnitId = useGame((s) => s.hoverUnitId);
   const hoverSummon = useGame((s) => s.hoverSummon);
+  const hoverUnitId = useGame((s) => s.hoverUnitId);
   const setHoverUnit = useGame((s) => s.setHoverUnit);
 
   const active = match.activeUnitId;
-  const ghostKind = phase.kind === 'summonDir' ? phase.summonKind : phase.kind === 'menu' && phase.sub === 'summon' ? hoverSummon : null;
   const activeUnit = match.units.find((u) => u.id === active);
+  // a Familiar being placed, or hovered in the Summon panel on its Master's turn
+  const placing = phase.kind === 'summon' ? phase.summonKind : phase.kind === 'turn' && hoverSummon && activeUnit && kindOf(activeUnit).isMaster && !match.turn?.summoned ? hoverSummon : null;
+  const ghostKind = placing;
   const delay = ghostKind && activeUnit
-    ? turnDelay(kindOf(activeUnit), phase.kind !== 'idle' && 'to' in phase && (phase.to.q !== activeUnit.pos.q || phase.to.r !== activeUnit.pos.r), true)
-    : previewDelay({ match, phase, hoverHex, hoverCommand, hoverUnitId });
+    ? previewDelay({ match, phase: { kind: 'summon', summonKind: ghostKind }, hoverHex: null })
+    : previewDelay({ match, phase, hoverHex });
 
   type Row = Slot & { av: number; spd: number; id: number };
   const rows: Row[] = match.units.map((u) => {

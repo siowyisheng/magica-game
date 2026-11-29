@@ -14,6 +14,7 @@ import { BASE_FAMILIARS } from './data/familiars';
 import { BASE_ABILITY_LIST } from './data/abilities';
 import repoOverridesJson from './data/overrides.json';
 import type { Ability, SignatureStat, UnitKind } from './types';
+import { MASTER_HP, MAX_HP } from './data/tuning';
 import { powerStat } from './ability';
 
 /** The editable parts of a kind; its Ability by id. */
@@ -212,4 +213,10 @@ export function endTemporaryBalance() {
 
 export function temporaryBalanceActive(): boolean {
   return suspended !== null;
+}
+
+/** Full HP: 20 for a Master, 10 for a Familiar or an Obstacle (anything without a kind). */
+export function maxHpOf(x: { kind?: string } | object): number {
+  const id = (x as { kind?: string }).kind;
+  return id && KINDS.get(id)?.isMaster ? MASTER_HP : MAX_HP;
 }

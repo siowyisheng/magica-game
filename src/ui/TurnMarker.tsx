@@ -1,6 +1,6 @@
 // The Turn Marker: a floating gem over the Unit whose turn it is. Gold when a person
 // at this screen plays it; grey for the AI, the online opponent and in Replays. It
-// drops in when the turn starts and lifts away when the Command is confirmed.
+// drops in when the turn starts and lifts away when the turn ends. Gold says YOUR TURN above it.
 
 import { useEffect, useState } from 'react';
 import { activeUnit } from '../rules';
@@ -19,7 +19,7 @@ export function TurnMarker() {
     const side = onlineSide();
     return side === null || side === u.side;
   };
-  const want = u && match.winner === null && !anim ? { id: u.id, gold: mine() } : null;
+  const want = u && match.winner === null && (!anim || anim.actorId === u.id) ? { id: u.id, gold: mine() } : null;
   const [shown, setShown] = useState<{ id: number; gold: boolean; leaving: boolean } | null>(null);
 
   useEffect(() => {
@@ -40,6 +40,7 @@ export function TurnMarker() {
     <div key={shown.id} className="anchor" data-anchor={`mark:${shown.id}`} data-sticky="">
       <div className="center-bottom">
         <div className={`turn-marker ${shown.gold ? 'gold' : 'grey'} ${shown.leaving ? 'leaving' : ''}`} style={{ animationDuration: shown.leaving ? `${LEAVE_MS}ms` : undefined }}>
+          {shown.gold && <div className="your-turn">YOUR TURN</div>}
           <svg width="30" height="34" viewBox="0 0 30 34" aria-hidden>
             <defs>
               <linearGradient id="tm-face" x1="0" y1="0" x2="1" y2="1">

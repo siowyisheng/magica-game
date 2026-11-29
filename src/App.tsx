@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
 import { Board } from './render/Board';
 import { Timeline } from './ui/Timeline';
-import { HoverCard } from './ui/HoverCard';
+import { EndTurnButton, InfoPanel, SummonPanel } from './ui/Panels';
 import { BottomMenu } from './ui/BottomMenu';
-import { FamiliarCard } from './ui/FamiliarCard';
 import { Hud } from './ui/Hud';
 import { useGame } from './store';
-import { activeUnit, isBurst, kindOf } from './rules';
+import { activeUnit, kindOf } from './rules';
 import { MapEditor } from './editor/MapEditor';
 import { DevTool } from './dev/DevTool';
 import { MatchSetupDialog } from './ui/MatchSetup';
@@ -27,15 +26,8 @@ function PhaseHint() {
   const who = `${u.side === 0 ? 'Green' : 'Red'} ${kindOf(u).name}`;
   const text: Record<string, string> = {
     idle: `${who} is acting…`,
-    move:
-      phase.kind === 'move' && !phase.selected
-        ? `${who} deselected: click anywhere (or right-click) to select it again`
-        : `${who}${u.stranded ? ' (Stranded: move to act)' : ''}: click inside the yellow outline to move, the unit to stay, or a unit in range to act · right-click a unit to show its ranges`,
-    menu: u.stranded && phase.kind === 'menu' && phase.to.q === u.pos.q && phase.to.r === u.pos.r
-      ? `${who} is Stranded: staying put allows only Wait (right-click to move instead)`
-      : `${who}: left-click the map to set facing, then choose a command (right-click cancels the move)`,
-    target: isBurst(kindOf(u).ability) ? `${who}: click anywhere in the outlined area to set off the Burst (right-click: back)` : `${who}: hover a target to preview, click to confirm`,
-    summonDir: `${who}: click a highlighted adjacent hex to summon (right-click: back to the list)`,
+    turn: `${who}${u.stranded && !match.turn?.moved ? ' (Stranded: move to act)' : ''}: click a yellow hex to move, a red hex to attack, a green one to help · Q / E or the arrows: facing · right-click: undo a move · Space: End Turn`,
+    summon: `${who}: click a highlighted hex next to the Master to summon (right-click: cancel)`,
   };
   return <div className="phase-hint">{text[phase.kind]}</div>;
 }
@@ -49,7 +41,7 @@ function GameOver() {
   // an Online Match shows its result with its clocks
   if (match.winner === null || watching || online) return null;
   return (
-    <div className="game-over">
+    <div className="game-over" onContextMenu={(e) => e.preventDefault()}>
       <div className="window">
         <h2>{match.winner === 'draw' ? 'Draw' : `${match.winner === 0 ? 'Green' : 'Red'} wins`}</h2>
         {match.clock >= match.timeLimit && (
@@ -85,11 +77,20 @@ export function App() {
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Space' || useGame.getState().screen !== 'game') return;
+      const g = useGame.getState();
+      if (g.screen !== 'game' || e.repeat) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      e.preventDefault();
-      useGame.getState().togglePause();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        // a Replay plays or stops; in a match, Space ends the person's turn
+        if (g.replay) return g.togglePause();
+        return g.endTurn();
+      }
+      if (e.code === 'KeyP') return g.togglePause();
+      if (e.code === 'KeyQ') return g.rotateFacing(1);
+      if (e.code === 'KeyE') return g.rotateFacing(-1);
+      if (e.code === 'Escape' || e.code === 'Backspace') return g.undo();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -118,14 +119,15 @@ export function App() {
           <Board />
           <Hud />
           <Timeline />
-          <FamiliarCard />
           <PhaseHint />
           <PauseButton />
           <PausedBanner />
           <ReplayBar />
           <GameOver />
           <OnlinePanel />
-          <HoverCard />
+          <InfoPanel />
+          <SummonPanel />
+          <EndTurnButton />
           <BottomMenu />
         </div>
       </div>

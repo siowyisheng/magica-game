@@ -9,7 +9,7 @@
 //      plays the default weights): W='{"capture":116}' or W=@file.json.
 
 import { it } from 'vitest';
-import { generateRandomMap, MASTERS, randomLoadout, applyTurn, createMatch, type MatchState, type TurnAction } from '../src/rules';
+import { generateRandomMap, MASTERS, randomLoadout, applyTurn, createMatch, simpleTurn, type MatchState, type TurnAction } from '../src/rules';
 import { AI_WEIGHTS, autoLoadout, chooseAction as chooseRaw } from '../src/ai/ai';
 import { readFileSync } from 'node:fs';
 import { applyTemporaryBalance, normalizeBalance } from '../src/rules';
@@ -24,7 +24,9 @@ const W = { ...AI_WEIGHTS, ...JSON.parse(wRaw.startsWith('@') ? readFileSync(wRa
 const levelOf = (v: string | undefined) => (v === 'hard' ? 'hard' : 'normal') as 'normal' | 'hard';
 const candidatePolicy = (s: MatchState) => chooseRaw(s, W, levelOf(process.env.LEVEL), { replies: Number(process.env.REPLIES ?? 1), lightPlayouts: process.env.LIGHT === '1' });
 const currentOpp = (s: MatchState) => chooseRaw(s, AI_WEIGHTS, levelOf(process.env.OPP_LEVEL), { replies: Number(process.env.OPP_REPLIES ?? 1) });
-import { chooseAction as baselineChoose } from './baseline/ai';
+import { chooseAction as baselineChooseOld } from './baseline/ai';
+/** The baseline's one-move-one-Command turn, as a Turn of steps. */
+const baselineChoose = (s: MatchState, ...rest: Parameters<typeof baselineChooseOld> extends [MatchState, ...infer R] ? R : never): TurnAction => simpleTurn(s, baselineChooseOld(s, ...rest));
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -55,7 +57,7 @@ function play(setup: { masters: [string, string]; rosters: [string[], string[]];
     if (log) {
       const me = st.units.find((u) => u.id === a.unitId)!;
       const ev = res.events.filter((e) => e.type === 'damage' || e.type === 'death' || e.type === 'summon').map((e) => JSON.stringify(e)).join(' ');
-      process.stdout.write(`  t${turns} ${Math.floor(st.clock / 60)}:${String(st.clock % 60).padStart(2, '0')} S${side} ${me.kind}#${me.id} hp${me.hp} (${me.pos.q},${me.pos.r})→(${a.to.q},${a.to.r}) f${a.facing} ${JSON.stringify(a.command)} | ${ev}\n`);
+      process.stdout.write(`  t${turns} ${Math.floor(st.clock / 60)}:${String(st.clock % 60).padStart(2, '0')} S${side} ${me.kind}#${me.id} hp${me.hp} (${me.pos.q},${me.pos.r})${JSON.stringify(a.steps)} f${a.facing} | ${ev}\n`);
     }
     st = res.state;
     turns++;

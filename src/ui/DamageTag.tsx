@@ -69,3 +69,21 @@ export function DamageTag({ effect, label, note }: { effect: Effect; label?: str
     </div>
   );
 }
+
+/**
+ * Damage Preview over a target the active Unit could reach this turn from more than one
+ * hex: the range of results over those hexes (such as 7–9).
+ */
+export function RangeTag({ kind, min, max, hp }: { kind: 'damage' | 'heal' | 'empower' | 'hex' | 'entangle'; min: number; max: number; hp: number }) {
+  if (min === max) return <DamageTag effect={{ unitId: 0, kind, amount: max, hpBefore: hp, lethal: kind === 'damage' && max >= hp }} />;
+  const cls = kind === 'heal' ? 'heal' : kind === 'empower' ? 'empower' : max === 0 ? 'zero' : min >= hp ? 'lethal' : '';
+  return (
+    <div className="dmg-tag">
+      <div className={`dmg-num ${cls}`} style={{ fontSize: damageNumberSize(max, kind === 'damage' && min >= hp) }}>
+        {kind === 'damage' && min >= hp && <span className="ko">KO</span>}
+        {kind === 'damage' && min < hp && max >= hp && <span className="ko maybe">KO?</span>}
+        {min}–{max}
+      </div>
+    </div>
+  );
+}

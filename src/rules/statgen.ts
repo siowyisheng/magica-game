@@ -113,7 +113,7 @@ export const STAT_BUDGET: StatBudget = fitStatBudget();
 /** A spread's value in MP: equals the budget's total when balanced. */
 export function budgetValue(s: Stats, range: number, b: StatBudget = STAT_BUDGET): number {
   const f = FEATURES(s, range);
-  return s.mp + b.spd * f[0] + b.mov * f[1] + b.def * f[2] + b.mdf * f[3] + b.atkPerReach * f[4];
+  return (s.mana ?? s.mp) + b.spd * f[0] + b.mov * f[1] + b.def * f[2] + b.mdf * f[3] + b.atkPerReach * f[4];
 }
 
 /** How far a spread is from the budget, in MP (positive: stronger than balanced). */
@@ -135,7 +135,7 @@ const ALL_KEYS = ['atk', 'def', 'mp', 'mdf', 'spd', 'mov'] as const;
 export const MDF_FLOOR = { soft: 3, hard: 2, atHardFloor: 1 } as const;
 
 /** Bounds of the references, widened by one point on each side (MOV kept to 3–6; MDF from the soft floor). */
-export const STAT_BOUNDS: Record<keyof Stats, [number, number]> = {
+export const STAT_BOUNDS: Record<Exclude<keyof Stats, 'mana'>, [number, number]> = {
   atk: [1, 9],
   def: [1, 8],
   mp: [4, 8],

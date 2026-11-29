@@ -1,6 +1,6 @@
 import { type Hex, hexDistance, hexesInRange, hexSub, ringPosition, hexEq } from './hex';
-import { COVER, ELEMENT_BONUS, FACING_BONUS, MAX_HP } from './data/tuning';
-import { kindOf } from './kinds';
+import { COVER, ELEMENT_BONUS, FACING_BONUS } from './data/tuning';
+import { kindOf, maxHpOf } from './kinds';
 import { atkHidden, isHostile, statusesOf } from './ability';
 import { mapHexAt, surfaceHeight, surfaceOf, targetAt } from './terrain';
 import { alignmentBonus } from './time';
@@ -164,7 +164,7 @@ export const EMPOWER_DEFAULT = 3;
 export function computeHeal(state: MatchState, caster: Unit, target: Unit): Effect {
   const ck = kindOf(caster);
   const mp = Math.max(0, ck.stats.mp + alignmentBonus(ck.alignment, state.clock));
-  const amount = Math.min(mp, MAX_HP - target.hp);
+  const amount = Math.min(mp, maxHpOf(target) - target.hp);
   return { unitId: target.id, kind: 'heal', amount, hpBefore: target.hp, lethal: false };
 }
 

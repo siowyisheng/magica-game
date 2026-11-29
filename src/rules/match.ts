@@ -4,17 +4,16 @@ import {
   INCOME_MULTIPLIER,
   MANA_MAX,
   MANA_START,
-  MAX_HP,
   STONE_BASE,
   TIME_LIMIT_HOURS,
   UPKEEP_DIVISOR,
 } from './data/tuning';
-import { DEFAULT_MASTER, FAMILIARS, kindOf } from './kinds';
+import { DEFAULT_MASTER, FAMILIARS, kindOf, maxHpOf } from './kinds';
 import { affectedUnits, computeDamage, computeEmpower, computeHeal, computeStatus, minAimDistance, shotAllowed, trajectoryOf, type Effect } from './combat';
 import { alignmentBonus } from './time';
 import { isPhysical, powerOf, statusesOf } from './ability';
-import { canPlace, canSummonAt, isStranded, mapHexAt, pathTo, reachable, surfaceOf } from './terrain';
-import { isObstacle, type GameEvent, type MapDef, type MatchState, type SideId, type TurnAction, type Unit, type UnitKind } from './types';
+import { canPlace, canSummonAt, enemyZoc, isStranded, mapHexAt, pathTo, reachable, surfaceOf } from './terrain';
+import { isObstacle, type Command, type Draft, type GameEvent, type MapDef, type MatchState, type SideId, type Step, type TurnAction, type TurnProgress, type Unit, type UnitKind } from './types';
 
 // ---------- delays ----------
 
@@ -23,16 +22,11 @@ export function baseDelay(spd: number): number {
   return BASE_DELAY_BY_SPEED[i];
 }
 
-/** Turn Delay: Base Delay + half of it per Move / acting Command; floored at the end. */
-export function turnDelay(kind: UnitKind, moved: boolean, acted: boolean): number {
+/** Turn Delay: Base Delay + half of it for a Move (however split) and for each of the Act and a Summon; floored at the end. */
+export function turnDelay(kind: UnitKind, moved: boolean, commands: number | boolean): number {
   const b = baseDelay(kind.stats.spd);
-  const halves = 2 + (moved ? 1 : 0) + (acted ? 1 : 0);
+  const halves = 2 + (moved ? 1 : 0) + Number(commands);
   return Math.floor((b * halves) / 2);
-}
-
-export function delayForAction(state: MatchState, action: Pick<TurnAction, 'unitId' | 'to' | 'command'>): number {
-  const u = getUnit(state, action.unitId);
-  return turnDelay(kindOf(u), !hexEq(u.pos, action.to), action.command.type !== 'wait');
 }
 
 // ---------- queries ----------
@@ -82,8 +76,8 @@ export function manaIncome(state: MatchState, side: SideId, at = nextIncomeAt(st
   const s = masterOf(state, side);
   if (!s) return 0;
   const k = kindOf(s);
-  const mp = Math.max(0, k.stats.mp + alignmentBonus(k.alignment, at));
-  return INCOME_MULTIPLIER * (STONE_BASE + stonesControlled(state, side)) * mp - upkeep(state, side);
+  const mana = Math.max(0, (k.stats.mana ?? 0) + alignmentBonus(k.alignment, at));
+  return INCOME_MULTIPLIER * (STONE_BASE + stonesControlled(state, side)) * mana - (state.upkeep ? upkeep(state, side) : 0);
 }
 
 /**
@@ -115,6 +109,10 @@ export interface MatchOptions {
   rosters?: [string[] | null, string[] | null];
   /** Each Side's Signature Familiar (one of its Loadout); ignored without a Loadout. */
   signatures?: [string | null, string | null];
+  /** Game Clock the match starts at (default: the map's). */
+  startClock?: number;
+  /** Charge Upkeep (off by default). */
+  upkeep?: boolean;
 }
 
 /** Number of Familiars in a Loadout. */
@@ -157,6 +155,7 @@ export function summonableKinds(state: MatchState, side: SideId): UnitKind[] {
 }
 
 export function createMatch(map: MapDef, opts: MatchOptions = {}): MatchState {
+  const startClock = opts.startClock ?? map.startClock;
   // Pits never hold water: they don't count for the Water Level rules.
   const ground = map.hexes.filter((h) => h.terrain !== 'pit');
   const heights = ground.map((h) => h.height);
@@ -169,10 +168,10 @@ export function createMatch(map: MapDef, opts: MatchOptions = {}): MatchState {
     minWaterLevel: Math.max(map.waterLevel - 1, Math.min(minHeight, map.waterLevel)),
     maxWaterLevel: map.waterLevel + 1,
     hasWater,
-    clock: map.startClock,
+    clock: startClock,
     units: [],
     obstacles: [],
-    stones: map.hexes.filter((h) => h.terrain === 'stone').map((h) => ({ hex: h.hex, owner: null })),
+    stones: map.hexes.filter((h) => h.terrain === 'stone').map((h) => ({ hex: h.hex, owner: map.stoneOwners?.find((o) => hexEq(o.hex, h.hex))?.owner ?? null })),
     sides: [
       { mana: MANA_START, ai: opts.ai?.[0] ?? false, aiLevel: opts.aiLevels?.[0] ?? 'normal', ...(opts.rosters?.[0] ? { roster: [...opts.rosters[0]], ...(opts.signatures?.[0] ? { signature: opts.signatures[0]! } : {}) } : {}) },
       { mana: MANA_START, ai: opts.ai?.[1] ?? true, aiLevel: opts.aiLevels?.[1] ?? 'normal', ...(opts.rosters?.[1] ? { roster: [...opts.rosters[1]], ...(opts.signatures?.[1] ? { signature: opts.signatures[1]! } : {}) } : {}) },
@@ -180,8 +179,10 @@ export function createMatch(map: MapDef, opts: MatchOptions = {}): MatchState {
     nextUnitId: 1,
     activeUnitId: null,
     winner: null,
-    timeLimit: map.startClock + TIME_LIMIT_HOURS * 60,
+    timeLimit: startClock + TIME_LIMIT_HOURS * 60,
     turnNumber: 0,
+    turn: null,
+    ...(opts.upkeep ? { upkeep: true } : {}),
     rngState: (opts.seed ?? 12345) >>> 0,
   };
   for (const side of [0, 1] as const) {
@@ -193,70 +194,132 @@ export function createMatch(map: MapDef, opts: MatchOptions = {}): MatchState {
       side,
       pos: map.spawns[side],
       facing: map.spawnFacing[side],
-      hp: MAX_HP,
-      av: turnDelay(k, false, false),
+      hp: maxHpOf({ kind: k.id }),
+      av: turnDelay(k, false, 0),
       stranded: false,
     });
   }
   for (const o of map.obstacles ?? []) {
-    state.obstacles.push({ id: state.nextUnitId++, pos: o.hex, def: o.def, hp: MAX_HP });
+    state.obstacles.push({ id: state.nextUnitId++, pos: o.hex, def: o.def, hp: maxHpOf(o) });
   }
   advance(state, []);
   return state;
 }
 
+/** A Draft, perhaps carrying more (a Facing). */
+type DraftLike = Pick<Draft, 'unitId' | 'to' | 'command'> & { facing?: Dir };
+
 // ---------- validation ----------
 
-export function validateTurn(state: MatchState, action: TurnAction): string | null {
+/** A Turn's progress before anything is done. */
+export function freshTurn(): TurnProgress {
+  return { spent: 0, moved: false, acted: false, summoned: false, zocEntered: false };
+}
+
+function progress(state: MatchState): TurnProgress {
+  return state.turn ?? freshTurn();
+}
+
+/** Why `step` can't be taken now by the active Unit, or null. */
+export function validateStep(state: MatchState, step: Step): string | null {
   if (state.winner !== null) return 'match is over';
-  if (action.unitId !== state.activeUnitId) return 'not this unit’s turn';
-  const unit = getUnit(state, action.unitId);
+  const unit = activeUnit(state);
+  if (!unit) return 'no unit is acting';
   const kind = kindOf(unit);
-  const moved = !hexEq(unit.pos, action.to);
-  if (unit.stranded && !moved && action.command.type !== 'wait') return 'stranded units that stay put can only Wait';
-  if (moved) {
-    const node = reachable(state, unit).get(hexKey(action.to));
-    if (!node || !node.canEnd) return 'destination not reachable';
-  }
-  const view = withUnitAt(state, unit.id, action.to);
-  const cmd = action.command;
-  switch (cmd.type) {
-    case 'wait':
+  const turn = progress(state);
+  switch (step.type) {
+    case 'move': {
+      if (hexEq(unit.pos, step.to)) return 'already there';
+      const node = reachable(state, unit).get(hexKey(step.to));
+      if (!node || !node.canEnd) return 'destination not reachable';
       return null;
+    }
     case 'act': {
+      if (turn.acted) return 'it has already acted this turn';
+      if (unit.stranded && !turn.moved) return 'a Stranded unit must move off before it acts';
       const ab = kind.ability;
       if (ab.kind === 'water') return canCastWater(state, ab.delta) ? null : 'water level cannot change further';
-      const d = hexDistance(action.to, cmd.target);
+      const d = hexDistance(unit.pos, step.target);
       if (d < minAimDistance(ab) || d > ab.range) return 'target out of range';
-      if (!mapHexAt(state.map, cmd.target)) return 'target off map';
-      if (!shotAllowed(view, unit.id, trajectoryOf(ab), action.to, cmd.target)) return trajectoryOf(ab) === null ? 'too high or low to reach' : 'no clear angle';
-      if (affectedUnits(view, getUnit(view, unit.id), ab, cmd.target).length === 0) return 'no valid target';
+      if (!mapHexAt(state.map, step.target)) return 'target off map';
+      if (!shotAllowed(state, unit.id, trajectoryOf(ab), unit.pos, step.target)) return trajectoryOf(ab) === null ? 'too high or low to reach' : 'no clear angle';
+      if (affectedUnits(state, unit, ab, step.target).length === 0) return 'no valid target';
       return null;
     }
     case 'summon': {
       if (!kind.isMaster) return 'only Masters can Summon';
-      const sk = kindOf(cmd.kind);
+      if (turn.summoned) return 'it has already summoned this turn';
+      if (unit.stranded && !turn.moved) return 'a Stranded unit must move off before it summons';
+      const sk = kindOf(step.kind);
       if (sk.isMaster) return 'cannot summon a Master';
       if (!inRoster(state, unit.side, sk.id)) return 'not in this Side’s Loadout';
       if (onMap(state, unit.side, sk.id) >= summonLimit(state, unit.side, sk.id)) return 'already on the map';
       if (state.sides[unit.side].mana < sk.cost) return 'not enough mana';
-      const h = neighbor(action.to, cmd.dir);
+      const h = neighbor(unit.pos, step.dir);
       if (!mapHexAt(state.map, h)) return 'off map';
-      if (!canPlace(view, sk, h, unit.id)) return 'the Familiar cannot be placed there';
-      if (!canSummonAt(view, sk, action.to, h, unit.id)) return 'too high or low to summon onto';
+      if (!canPlace(state, sk, h, unit.id)) return 'the Familiar cannot be placed there';
+      if (!canSummonAt(state, sk, unit.pos, h, unit.id)) return 'too high or low to summon onto';
       return null;
     }
   }
+}
+
+/** The steps of a Draft: its move (if any), then its Command (if any). */
+export function draftSteps(state: MatchState, draft: DraftLike): Step[] {
+  const u = getUnit(state, draft.unitId);
+  const steps: Step[] = [];
+  if (!hexEq(u.pos, draft.to)) steps.push({ type: 'move', to: draft.to });
+  if (draft.command.type !== 'wait') steps.push(draft.command);
+  return steps;
+}
+
+/** Why a whole Turn can't be played, or null. */
+export function validateTurn(state: MatchState, action: TurnAction): string | null {
+  if (state.winner !== null) return 'match is over';
+  if (action.unitId !== state.activeUnitId) return 'not this unit’s turn';
+  let st = state;
+  for (const step of action.steps) {
+    if (st.winner !== null) return 'match is over';
+    const err = validateStep(st, step);
+    if (err) return err;
+    st = applyStep(st, step).state;
+  }
+  return null;
+}
+
+/** Why a Draft can't be done from the active Unit's position now, or null. */
+export function validateDraft(state: MatchState, draft: DraftLike): string | null {
+  if (draft.unitId !== state.activeUnitId) return 'not this unit’s turn';
+  let st = state;
+  for (const step of draftSteps(state, draft)) {
+    const err = validateStep(st, step);
+    if (err) return err;
+    st = applyStep(st, step).state;
+  }
+  return null;
 }
 
 function withUnitAt(state: MatchState, id: number, pos: Hex): MatchState {
   return { ...state, units: state.units.map((u) => (u.id === id ? { ...u, pos } : u)) };
 }
 
+// ---------- delays ----------
+
+/** The Turn Delay the active Unit gets if its Turn ends after `draft` (or now, without one). */
+export function delayForAction(state: MatchState, draft?: DraftLike): number {
+  const u = draft ? getUnit(state, draft.unitId) : activeUnit(state);
+  if (!u) return 0;
+  const t = u.id === state.activeUnitId ? progress(state) : freshTurn();
+  const moved = t.moved || (!!draft && !hexEq(u.pos, draft.to));
+  const acted = t.acted || draft?.command.type === 'act';
+  const summoned = t.summoned || draft?.command.type === 'summon';
+  return turnDelay(kindOf(u), moved, Number(acted) + Number(summoned));
+}
+
 // ---------- preview ----------
 
-/** Exact effects of a Command, without applying it. */
-export function previewEffects(state: MatchState, action: TurnAction): Effect[] {
+/** Exact effects of a Draft's Command (after its move), without applying it. */
+export function previewEffects(state: MatchState, action: DraftLike): Effect[] {
   const unit = getUnit(state, action.unitId);
   const kind = kindOf(unit);
   const view = withUnitAt(state, unit.id, action.to);
@@ -298,11 +361,11 @@ export function lastMoveDir(state: MatchState, unit: Unit, to: Hex): Dir | null 
 }
 
 /**
- * Auto-Facing: the Facing a Unit takes as it ends a move on `to` (where a Wait starts
- * from). It faces the nearest enemy Unit within AUTO_FACING_RANGE hexes; equally near
- * ones are decided by the most damage each could deal it from the front, then the
- * lowest id, and a target exactly between two directions by the one nearer its last
- * step. With no enemy that near, the way its last step went. Not moving: unchanged.
+ * Auto-Facing: the Facing a Unit takes as it ends a move on `to`. It faces the nearest
+ * enemy Unit within AUTO_FACING_RANGE hexes; equally near ones are decided by the most
+ * damage each could deal it from the front, then the lowest id, and a target exactly
+ * between two directions by the one nearer its last step. With no enemy that near, the
+ * way its last step went. Not moving: unchanged.
  */
 export function autoFacing(state: MatchState, unit: Unit, to: Hex): Dir {
   const last = lastMoveDir(state, unit, to);
@@ -321,23 +384,26 @@ export function autoFacing(state: MatchState, unit: Unit, to: Hex): Dir {
   return facingTowardTarget(to, near[0].e.pos, last);
 }
 
-/**
- * The Facing a Unit ends its turn with: the chosen Facing for Wait, toward
- * the target for Attack and targeted Magic, toward the summoned hex for Summon.
- */
-export function resultingFacing(state: MatchState, action: TurnAction): Dir {
-  const cmd = action.command;
+/** The Facing a Command leaves a Unit with on `at`: toward its target (not a Burst or Rise / Ebb), or the summoned hex. */
+export function facingAfterCommand(state: MatchState, unitId: number, at: Hex, cmd: Command, facing: Dir): Dir {
   switch (cmd.type) {
     case 'wait':
-      return action.facing;
+      return facing;
     case 'summon':
       return cmd.dir;
     case 'act': {
-      const ab = kindOf(getUnit(state, action.unitId)).ability;
-      if (ab.kind === 'water' || hexEq(action.to, cmd.target)) return action.facing;
-      return facingTowardTarget(action.to, cmd.target, action.facing);
+      const ab = kindOf(getUnit(state, unitId)).ability;
+      if (ab.kind === 'water' || hexEq(at, cmd.target)) return facing;
+      return facingTowardTarget(at, cmd.target, facing);
     }
   }
+}
+
+/** A Draft as a whole Turn, ending with the Facing its last step leaves (Auto-Facing, or toward its target). */
+export function draftTurn(state: MatchState, draft: DraftLike, facing?: Dir): TurnAction {
+  const u = getUnit(state, draft.unitId);
+  const moved = autoFacing(state, u, draft.to);
+  return { unitId: u.id, steps: draftSteps(state, draft), facing: facing ?? facingAfterCommand(state, u.id, draft.to, draft.command, moved) };
 }
 
 // ---------- apply ----------
@@ -349,6 +415,7 @@ function clone(state: MatchState): MatchState {
     obstacles: state.obstacles.map((o) => ({ ...o, pos: { ...o.pos } })),
     stones: state.stones.map((s) => ({ ...s })),
     sides: [{ ...state.sides[0] }, { ...state.sides[1] }],
+    turn: state.turn && { ...state.turn },
   };
 }
 
@@ -357,24 +424,34 @@ export interface TurnResult {
   events: GameEvent[];
 }
 
-export function applyTurn(prev: MatchState, action: TurnAction): TurnResult {
-  const err = validateTurn(prev, action);
-  if (err) throw new Error(`illegal turn: ${err}`);
-  const effects = previewEffects(prev, action);
+/** Take one step of the active Unit's Turn (a Move, its Act or a Summon). The Turn goes on. */
+export function applyStep(prev: MatchState, step: Step): TurnResult {
+  const err = validateStep(prev, step);
+  if (err) throw new Error(`illegal step: ${err}`);
+  const before = activeUnit(prev)!;
   const state = clone(prev);
+  const turn = (state.turn ??= freshTurn());
   const events: GameEvent[] = [];
-  const unit = getUnit(state, action.unitId);
+  const unit = getUnit(state, before.id);
   const kind = kindOf(unit);
-  const moved = !hexEq(unit.pos, action.to);
 
-  if (moved) {
-    events.push({ type: 'move', unitId: unit.id, from: unit.pos, to: action.to });
-    unit.pos = { ...action.to };
+  if (step.type === 'move') {
+    const nodes = reachable(prev, before);
+    const node = nodes.get(hexKey(step.to))!;
+    const zoc = kind.moveTypes.includes('fly') ? null : enemyZoc(prev, before.side);
+    events.push({ type: 'move', unitId: unit.id, from: unit.pos, to: step.to });
+    unit.facing = autoFacing(prev, before, step.to);
+    unit.pos = { ...step.to };
+    turn.spent += node.cost;
+    turn.moved = true;
+    if (zoc?.has(hexKey(step.to))) turn.zocEntered = true;
+    return { state, events };
   }
-  unit.facing = resultingFacing(prev, action);
 
-  const cmd = action.command;
-  if (cmd.type === 'act') {
+  if (step.type === 'act') {
+    const cmd = { type: 'act' as const, target: step.target };
+    const effects = previewEffects(prev, { unitId: unit.id, to: unit.pos, command: cmd });
+    unit.facing = facingAfterCommand(prev, unit.id, unit.pos, cmd, unit.facing);
     // Abilities are free: no Mana
     const ab = kind.ability;
     if (ab.kind === 'water') {
@@ -396,7 +473,7 @@ export function applyTurn(prev: MatchState, action: TurnAction): TurnResult {
         t.empowered = Math.max(t.empowered ?? 0, e.amount);
         events.push({ type: 'empower', unitId: t.id, amount: e.amount, source: unit.id });
       } else if (e.kind === 'heal') {
-        t.hp = Math.min(MAX_HP, t.hp + e.amount);
+        t.hp = Math.min(maxHpOf(t), t.hp + e.amount);
         events.push({ type: 'heal', unitId: t.id, amount: e.amount, source: unit.id });
       }
       // Hex and Entangle, standalone or riding on damage (a Unit the hit kills gets neither)
@@ -413,41 +490,76 @@ export function applyTurn(prev: MatchState, action: TurnAction): TurnResult {
     }
     // a physical hit uses up Empower (its damage above already counted it)
     if (isPhysical(ab)) delete unit.empowered;
-  } else if (cmd.type === 'summon') {
-    const signature = isSignature(state, unit.side, cmd.kind);
-    const sk = kindOf({ kind: cmd.kind, signature });
-    state.sides[unit.side].mana -= sk.cost;
-    const id = state.nextUnitId++;
-    state.units.push({
-      id,
-      kind: sk.id,
-      side: unit.side,
-      pos: neighbor(unit.pos, cmd.dir),
-      facing: cmd.dir,
-      hp: MAX_HP,
-      av: turnDelay(sk, true, true),
-      stranded: false,
-      ...(signature ? { signature: true } : {}),
-    });
-    events.push({ type: 'summon', unitId: id, kind: sk.id, by: unit.id });
+    turn.acted = true;
+    resolveDeaths(state, events);
+    return { state, events };
   }
 
+  // Summon
+  const signature = isSignature(state, unit.side, step.kind);
+  const sk = kindOf({ kind: step.kind, signature });
+  state.sides[unit.side].mana -= sk.cost;
+  const id = state.nextUnitId++;
+  state.units.push({
+    id,
+    kind: sk.id,
+    side: unit.side,
+    pos: neighbor(unit.pos, step.dir),
+    facing: step.dir,
+    hp: maxHpOf({ kind: sk.id }),
+    av: turnDelay(sk, true, 1),
+    stranded: false,
+    ...(signature ? { signature: true } : {}),
+  });
+  unit.facing = step.dir;
+  turn.summoned = true;
+  events.push({ type: 'summon', unitId: id, kind: sk.id, by: unit.id });
+  return { state, events };
+}
+
+/** End the active Unit's Turn facing `facing`: Capture, its Turn Delay, then on to the next turn. */
+export function endTurn(prev: MatchState, facing: Dir): TurnResult {
+  if (prev.winner !== null) throw new Error('illegal end of turn: match is over');
+  const before = activeUnit(prev);
+  if (!before) throw new Error('illegal end of turn: no unit is acting');
+  const state = clone(prev);
+  const events: GameEvent[] = [];
+  const unit = getUnit(state, before.id);
+  const turn = progress(state);
+  unit.facing = facing;
   // Capture: the acting Unit ends its turn on a Magic Stone.
-  if (unit.hp > 0) {
-    const stone = state.stones.find((s) => hexEq(s.hex, unit.pos));
-    if (stone && stone.owner !== unit.side) {
-      stone.owner = unit.side;
-      events.push({ type: 'capture', side: unit.side, hex: stone.hex });
-    }
+  const stone = state.stones.find((s) => hexEq(s.hex, unit.pos));
+  if (stone && stone.owner !== unit.side) {
+    stone.owner = unit.side;
+    events.push({ type: 'capture', side: unit.side, hex: stone.hex });
   }
-
-  unit.av = turnDelay(kind, moved, cmd.type !== 'wait');
+  unit.av = turnDelay(kindOf(unit), turn.moved, Number(turn.acted) + Number(turn.summoned));
   // Entangle lasts until the end of the Unit's next turn: this one
   delete unit.entangled;
   state.turnNumber++;
+  state.turn = null;
   resolveDeaths(state, events);
   advance(state, events);
   return { state, events };
+}
+
+/** Play a whole Turn: its steps, then End Turn (unless a step ended the match). */
+export function applyTurn(prev: MatchState, action: TurnAction): TurnResult {
+  if (prev.winner !== null) throw new Error('illegal turn: match is over');
+  if (action.unitId !== prev.activeUnitId) throw new Error('illegal turn: not this unit’s turn');
+  let state = prev;
+  const events: GameEvent[] = [];
+  for (const step of action.steps) {
+    if (state.winner !== null) throw new Error('illegal turn: match is over');
+    const err = validateStep(state, step);
+    if (err) throw new Error(`illegal turn: ${err}`);
+    const r = applyStep(state, step);
+    state = r.state;
+    events.push(...r.events);
+  }
+  if (state.winner !== null) return { state, events };
+  const r = endTurn(state, action.facing);
+  return { state: r.state, events: [...events, ...r.events] };
 }
 
 function resolveDeaths(state: MatchState, events: GameEvent[]): void {
@@ -509,6 +621,7 @@ function advance(state: MatchState, events: GameEvent[]): void {
         events.push({ type: 'hexEnd', unitId: u.id });
       }
     state.activeUnitId = next.id;
+    state.turn = freshTurn();
     events.push({ type: 'turnStart', unitId: next.id, clock: state.clock });
 
     // Start-of-turn: Stranded damage, then Stone Heal.
@@ -519,7 +632,7 @@ function advance(state: MatchState, events: GameEvent[]): void {
       events.push({ type: 'damage', unitId: next.id, amount: 1, source: next.id });
     }
     const onStone = state.stones.some((s) => hexEq(s.hex, next.pos));
-    if (onStone && next.hp > 0 && next.hp < MAX_HP) {
+    if (onStone && next.hp > 0 && next.hp < maxHpOf(next)) {
       next.hp += 1;
       events.push({ type: 'heal', unitId: next.id, amount: 1, source: 'stone' });
     }
@@ -527,6 +640,7 @@ function advance(state: MatchState, events: GameEvent[]): void {
     // Died at the start of its turn: resolve and find the next unit.
     resolveDeaths(state, events);
     state.activeUnitId = null;
+    state.turn = null;
   }
 }
 
@@ -541,6 +655,7 @@ function endOnTime(state: MatchState, events: GameEvent[]): void {
   state.clock = state.timeLimit;
   state.winner = result;
   state.activeUnitId = null;
+  state.turn = null;
   events.push({ type: 'timeUp', result, stones, hp });
   if (result !== 'draw') events.push({ type: 'win', side: result });
 }
@@ -599,4 +714,12 @@ export function advanceForTest(state: MatchState): GameEvent[] {
   const events: GameEvent[] = [];
   advance(state, events);
   return events;
+}
+
+/**
+ * A Turn in the older one-move-one-Command shape: move to `to`, then the Command,
+ * ending with `facing` for a Wait, else the Facing the Command leaves.
+ */
+export function simpleTurn(state: MatchState, t: { unitId: number; to: Hex; facing: Dir; command: Command }): TurnAction {
+  return { unitId: t.unitId, steps: draftSteps(state, t), facing: facingAfterCommand(state, t.unitId, t.to, t.command, t.facing) };
 }

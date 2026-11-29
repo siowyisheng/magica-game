@@ -13,6 +13,8 @@ export interface Stats {
   mdf: number;
   spd: number;
   mov: number;
+  /** Masters only: sets the Side's Mana Income. */
+  mana?: number;
 }
 
 /**
@@ -135,6 +137,8 @@ export interface MapDef {
   startClock: number;
   spawns: [Hex, Hex];
   spawnFacing: [Dir, Dir];
+  /** Magic Stones a Side controls at the start (the rest start uncontrolled). */
+  stoneOwners?: { hex: Hex; owner: SideId }[];
 }
 
 export interface Unit {
@@ -208,19 +212,45 @@ export interface MatchState {
   timeLimit: number;
   turnNumber: number;
   rngState: number;
+  /** The active Unit's progress through its Turn (null between turns). */
+  turn: TurnProgress | null;
+  /** Upkeep is charged (off by default; a testing option). */
+  upkeep?: boolean;
 }
 
+/** A Command, or none ('wait'): what a Draft does after its move. */
 export type Command =
   | { type: 'wait' }
   /** Use the Unit's Ability, aimed at `target` (its own hex for a Burst). */
   | { type: 'act'; target: Hex }
   | { type: 'summon'; kind: string; dir: Dir };
 
+/** One step of a Turn: a Move (from one pool of Move Points), the Act, or a Master's Summon. */
+export type Step = { type: 'move'; to: Hex } | { type: 'act'; target: Hex } | { type: 'summon'; kind: string; dir: Dir };
+
+/** A whole Turn: its steps in order, then End Turn with the Facing chosen. */
 export interface TurnAction {
   unitId: number;
-  to: Hex;
+  steps: Step[];
   facing: Dir;
+}
+
+/** A simple plan from where the active Unit stands: one move to `to` (none if it is there), then a Command. */
+export interface Draft {
+  unitId: number;
+  to: Hex;
   command: Command;
+}
+
+/** What the active Unit has done so far this Turn. */
+export interface TurnProgress {
+  /** Move Points spent. */
+  spent: number;
+  moved: boolean;
+  acted: boolean;
+  summoned: boolean;
+  /** It has entered an enemy ZOC this Turn (it may only once). */
+  zocEntered: boolean;
 }
 
 export type GameEvent =

@@ -17,7 +17,7 @@ import {
   INCOME_MULTIPLIER,
   kindOf,
   MANA_MAX,
-  MAX_HP,
+  MASTER_HP,
   manaIncome,
   nextIncomeAt,
   STONE_BASE,
@@ -36,6 +36,9 @@ import { ClassIcon, Icon } from './icons';
 import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
 import { makePlan } from '../ai/plan';
+
+/** Subtle markers every 5 HP on a Master's bar, so its HP reads at a glance. */
+const HP_MARKS = Array.from({ length: MASTER_HP / 5 - 1 }, (_, i) => ((i + 1) * 5) / MASTER_HP);
 
 /** How long the chunk just lost lingers before draining, and the pop number stays. */
 const CHUNK_HOLD_MS = 450;
@@ -72,30 +75,61 @@ function useShownMasterHp(side: SideId): number {
 /** The chunk a bar just lost (as fractions of its full length), shown lingering then draining. */
 interface Chunk {
   key: number;
+  /** Its own look, if not the bar's. */
+  kind?: ChunkKind;
   from: number;
   to: number;
   amount: number;
 }
 
-/** Watch `value` and report each drop (`when` says whether a drop counts). */
-function useDrops(value: number, scale: number, when: (prev: number, next: number) => boolean = () => true): Chunk[] {
+/**
+ * Watch `value` and report each drop (`when` says whether a drop counts), or each rise
+ * with `rises`. Each chunk is removed on its own timer, which a later change never
+ * cancels (a chunk left behind would replay its animation when its bar re-renders).
+ */
+function useDrops(value: number, scale: number, when: (prev: number, next: number) => boolean = () => true, rises = false): Chunk[] {
   const prev = useRef(value);
   const [chunks, setChunks] = useState<Chunk[]>([]);
   const whenRef = useRef(when);
   whenRef.current = when;
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => {
     const before = prev.current;
     prev.current = value;
-    if (value >= before || !whenRef.current(before, value)) return;
-    const c: Chunk = { key: performance.now() + Math.random(), from: Math.min(1, before / scale), to: Math.min(1, value / scale), amount: before - value };
+    const changed = rises ? value > before : value < before;
+    if (!changed || !whenRef.current(before, value)) return;
+    const hi = Math.max(before, value);
+    const lo = Math.min(before, value);
+    const c: Chunk = { key: performance.now() + Math.random(), from: Math.min(1, hi / scale), to: Math.min(1, lo / scale), amount: hi - lo };
     setChunks((cs) => [...cs, c]);
-    const t = setTimeout(() => setChunks((cs) => cs.filter((x) => x.key !== c.key)), CHUNK_HOLD_MS + CHUNK_DRAIN_MS + 400);
-    return () => clearTimeout(t);
-  }, [value, scale]);
+    timers.current.push(setTimeout(() => setChunks((cs) => cs.filter((x) => x.key !== c.key)), CHUNK_HOLD_MS + CHUNK_DRAIN_MS + 400));
+  }, [value, scale, rises]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
   return chunks;
 }
 
-function ChunkView({ c, kind }: { c: Chunk; kind: 'hp' | 'mana' }) {
+/** Restart a one-shot CSS animation class on an element (without re-mounting what's inside it). */
+function replayClass(el: HTMLElement | null, cls: string) {
+  if (!el) return;
+  el.classList.remove(cls);
+  void el.offsetWidth; // reflow, so the animation starts again
+  el.classList.add(cls);
+}
+
+type ChunkKind = 'hp' | 'mana' | 'gain' | 'loss';
+
+function ChunkView({ c, kind }: { c: Chunk; kind: ChunkKind }) {
+  // Income: a gain glows gold then fades in place; a loss flashes violet and drains away
+  if (kind === 'gain' || kind === 'loss')
+    return (
+      <>
+        <div className={`hud-chunk ${kind}`} style={{ ['--from' as string]: c.from, ['--to' as string]: c.to, animationDuration: '1400ms' }} />
+        <div className={`hud-loss ${kind}`} style={{ ['--at' as string]: (c.from + c.to) / 2 }}>
+          {kind === 'gain' ? '+' : '−'}
+          {c.amount}/h
+        </div>
+      </>
+    );
   return (
     <>
       <div
@@ -113,7 +147,7 @@ function ChunkView({ c, kind }: { c: Chunk; kind: 'hp' | 'mana' }) {
  * One bar running out from the centre (`fill` as a fraction of its full length; above 1
  * wraps into laps). `marks`: divider positions, as fractions of the full length.
  */
-function Bar({ className, fill, chunks, kind, title, marks = [] }: { className: string; fill: number; chunks?: Chunk[]; kind?: 'hp' | 'mana'; title?: string; marks?: number[] }) {
+function Bar({ className, fill, chunks, kind, title, marks = [], markClass = '' }: { className: string; fill: number; chunks?: Chunk[]; kind?: ChunkKind; title?: string; marks?: number[]; markClass?: string }) {
   const lap1 = Math.min(1, Math.max(0, fill));
   const lap2 = Math.min(1, Math.max(0, fill - 1));
   const laps = Math.floor(Math.max(0, fill - 1e-9));
@@ -122,9 +156,9 @@ function Bar({ className, fill, chunks, kind, title, marks = [] }: { className: 
       <div className="hud-fill" style={{ ['--f' as string]: lap1 }} />
       {lap2 > 0 && <div className="hud-fill lap2" style={{ ['--f' as string]: lap2 }} />}
       {laps >= 2 && <span className="hud-laps">×{laps + 1}</span>}
-      {chunks?.map((c) => <ChunkView key={c.key} c={c} kind={kind!} />)}
+      {chunks?.map((c) => <ChunkView key={c.key} c={c} kind={c.kind ?? kind!} />)}
       {marks.map((m) => (
-        <div key={m} className="hud-mark" style={{ ['--at' as string]: m }} />
+        <div key={m} className={`hud-mark ${markClass}`} style={{ ['--at' as string]: m }} />
       ))}
     </div>
   );
@@ -152,11 +186,20 @@ function SideHud({ side }: { side: SideId }) {
   const showPlans = useGame((s) => s.showPlans);
   const [loadoutOpen, setLoadoutOpen] = useState(false);
   const mana = match.sides[side].mana;
-  // Mana per Stone-hour, with the Master's Alignment at the next hour mark
-  const mp = mk ? INCOME_MULTIPLIER * Math.max(0, mk.stats.mp + alignmentBonus(mk.alignment, nextIncomeAt(match.clock))) : 0;
+  // Mana per Stone-hour: the Master's MANA, with its Alignment at the next hour mark
+  const mp = mk ? INCOME_MULTIPLIER * Math.max(0, (mk.stats.mana ?? 0) + alignmentBonus(mk.alignment, nextIncomeAt(match.clock))) : 0;
   const stones = stonesControlled(match, side);
   const gross = (STONE_BASE + stones) * mp;
-  const up = upkeep(match, side);
+  const upkeepOn = !!match.upkeep;
+  const up = upkeepOn ? upkeep(match, side) : 0;
+  // a Stone taken or lost: the Income bar shows the change in its own colour for a moment
+  const stonesNow = useRef(stones);
+  const stoneChange = (_: number, __: number) => stonesNow.current !== stones;
+  const incomeGain = useDrops(gross, MANA_MAX, stoneChange, true);
+  const incomeLoss = useDrops(gross, MANA_MAX, stoneChange);
+  useEffect(() => {
+    stonesNow.current = stones;
+  });
   const net = manaIncome(match, side);
   const familiars = match.units.filter((u) => u.side === side && !kindOf(u).isMaster).length;
   const lastFamiliars = useRef(familiars);
@@ -165,10 +208,15 @@ function SideHud({ side }: { side: SideId }) {
   useEffect(() => {
     lastFamiliars.current = familiars;
   });
-  const hpChunks = useDrops(hp, MAX_HP);
-  const [shake, setShake] = useState(0);
+  const hpChunks = useDrops(hp, MASTER_HP);
+  const hpWrap = useRef<HTMLDivElement>(null);
+  const lastShake = useRef(0);
   useEffect(() => {
-    if (hpChunks.length) setShake(hpChunks[hpChunks.length - 1].key);
+    const k = hpChunks[hpChunks.length - 1]?.key ?? 0;
+    if (k && k !== lastShake.current) {
+      lastShake.current = k;
+      replayClass(hpWrap.current, 'shake');
+    }
   }, [hpChunks]);
   const base = STONE_BASE * mp;
   // where the base Income ends and each controlled Stone's share ends (on its lap of the bar)
@@ -193,14 +241,15 @@ function SideHud({ side }: { side: SideId }) {
         </div>
       </div>
       <div className="hud-bars">
-        <div key={shake} className={`hud-hp-wrap ${shake ? 'shake' : ''}`}>
+        <div ref={hpWrap} className="hud-hp-wrap">
           <Bar
             className="hp"
-            fill={hp / MAX_HP}
+            fill={hp / MASTER_HP}
             chunks={hpChunks}
             kind="hp"
-            title={`${shownName || 'Master'}: ${hp}/${MAX_HP} HP`}
-            marks={Array.from({ length: MAX_HP - 1 }, (_, i) => (i + 1) / MAX_HP)}
+            title={`${shownName || 'Master'}: ${hp}/${MASTER_HP} HP`}
+            marks={HP_MARKS}
+            markClass="five"
           />
           <span className="hud-num hp">{hp}</span>
         </div>
@@ -208,12 +257,12 @@ function SideHud({ side }: { side: SideId }) {
           <Bar className="mana" fill={mana / MANA_MAX} chunks={manaChunks} kind="mana" title={`Mana ${mana}/${MANA_MAX}`} />
           <span className="hud-num mana">{mana}</span>
         </div>
-        <div className="hud-econ">
-          <Bar className="income" fill={gross / MANA_MAX} marks={stoneMarks} />
-          <Bar className="upkeep" fill={up / MANA_MAX} />
+        <div className={`hud-econ ${upkeepOn ? '' : 'no-upkeep'}`}>
+          <Bar className="income" fill={gross / MANA_MAX} marks={stoneMarks} chunks={[...incomeGain.map((c) => ({ ...c, kind: 'gain' as const })), ...incomeLoss.map((c) => ({ ...c, kind: 'loss' as const }))]} kind="gain" />
+          {upkeepOn && <Bar className="upkeep" fill={up / MANA_MAX} />}
           <span className="hud-num econ">{Math.abs(net)}</span>
           <div className="hud-tip">
-            Income +{gross} (base {base} + {stones} stone{stones === 1 ? '' : 's'} × {mp}) · Upkeep −{up} · Net {net >= 0 ? '+' : ''}
+            Income +{gross} (base {base} + {stones} stone{stones === 1 ? '' : 's'} × {mp}){upkeepOn ? ` · Upkeep −${up}` : ''} · Net {net >= 0 ? '+' : ''}
             {net}/h
           </div>
         </div>
@@ -243,11 +292,23 @@ function AiPlanLine({ side }: { side: SideId }) {
  * first, the Signature starred, those already on the map and those it can't afford yet marked.
  */
 function PortraitLoadout({ side }: { side: SideId }) {
+  return (
+    <div className="portrait-loadout window">
+      <LoadoutGrid side={side} />
+    </div>
+  );
+}
+
+/**
+ * A Side's Loadout as tiles in Element rows (the Master's portrait view and the Summon
+ * panel). With `onPick`, the Familiars `canPick` allows are buttons; `picked` is highlighted.
+ */
+export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; onPick?: (id: string) => void; canPick?: (id: string) => boolean; picked?: string | null }) {
   const match = useGame((s) => s.match);
   const mana = match.sides[side].mana;
   useEffect(() => () => useLoadoutHover.setState({ kind: null }), []);
   return (
-    <div className="portrait-loadout window">
+    <div className="loadout-grid">
       {ELEMENTS.map((e) => {
         const row = FAMILIARS.filter((k) => k.element === e && inRoster(match, side, k.id))
           .slice()
@@ -260,13 +321,23 @@ function PortraitLoadout({ side }: { side: SideId }) {
               const have = onMap(match, side, k.id);
               const full = have >= summonLimit(match, side, k.id);
               const poor = mana < k.cost;
+              const pickable = !!onPick && (canPick?.(k.id) ?? true);
               return (
                 <div
                   key={k.id}
-                  className={`summon-tile ${full || poor ? 'disabled' : ''} ${full ? 'full' : ''} ${poor ? 'poor' : ''}`}
+                  role={onPick ? 'button' : undefined}
+                  aria-disabled={onPick ? !pickable : undefined}
+                  className={`summon-tile ${full || poor ? 'disabled' : ''} ${full ? 'full' : ''} ${poor ? 'poor' : ''} ${pickable ? 'pickable' : ''} ${picked === k.id ? 'picked' : ''}`}
                   style={{ background: `${ELEMENT_COLORS[e]}2e`, borderColor: `${ELEMENT_COLORS[e]}66` }}
-                  onMouseEnter={() => useLoadoutHover.setState({ kind: { id: k.id, side, signature: sig } })}
-                  onMouseLeave={() => useLoadoutHover.setState({ kind: null })}
+                  onClick={pickable ? () => onPick!(k.id) : undefined}
+                  onMouseEnter={() => {
+                    useLoadoutHover.setState({ kind: { id: k.id, side, signature: sig } });
+                    if (onPick) useGame.getState().setHoverSummon(k.id);
+                  }}
+                  onMouseLeave={() => {
+                    useLoadoutHover.setState({ kind: null });
+                    if (onPick) useGame.getState().setHoverSummon(null);
+                  }}
                 >
                   <img src={unitIconUrl(k.id, side)} alt="" />
                   <span className="cls">

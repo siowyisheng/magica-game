@@ -17,7 +17,7 @@ import { baseAbility } from './abilities';
 type Def = [
   id: string,
   name: string,
-  stats: [atk: number, def: number, mp: number, mdf: number, spd: number, mov: number],
+  stats: [atk: number, def: number, mana: number, mdf: number, spd: number, mov: number],
   ability: string,
   element?: Element | null,
   alignment?: Alignment,
@@ -59,7 +59,8 @@ const DEFS: Def[] = [
 ];
 
 function build([id, name, s, ability, element, alignment]: Def): UnitKind {
-  const stats: Stats = { atk: s[0], def: s[1], mp: s[2], mdf: s[3], spd: s[4], mov: s[5] };
+  // a Master uses ATK or MP, like a Familiar; the third number is its MANA (Mana Income)
+  const stats: Stats = { atk: s[0], def: s[1], mp: 0, mdf: s[3], spd: s[4], mov: s[5], mana: s[2] };
   return {
     id,
     name,

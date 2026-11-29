@@ -6,7 +6,7 @@ import {
   type Dir,
   type Hex,
   type MatchState,
-  type TurnAction,
+  type Command as RulesCommand,
   type Unit,
   type Command,
   DIRS,
@@ -29,11 +29,12 @@ import {
   previewEffects,
   reachable,
   FAMILIARS,
-  validateTurn,
+  validateTurn as validateTurnNew,
   activeUnit,
   alignmentBonus,
   ALIGN_STAT,
-  resultingFacing,
+  facingAfterCommand,
+  simpleTurn,
   canSummonAt,
   inRoster,
   planAct,
@@ -43,11 +44,18 @@ import {
   trajectoryOf,
   turnDelay,
   MANA_MAX,
-  applyTurn,
+  applyTurn as applyTurnNew,
   LOADOUT_SIZE,
   MAX_HP,
 } from '../../src/rules';
 import { arriveTurns, ENEMY_STONE_SHARE, GUARD_SHARE, hitReach, makePlan } from './plan';
+
+// The frozen baseline plays one move and one Command per turn: its turns are converted
+// to the current Turn shape (steps, then End Turn) where the rules see them.
+export type TurnAction = { unitId: number; to: Hex; facing: Dir; command: RulesCommand };
+const validateTurn = (s: MatchState, a: TurnAction) => validateTurnNew(s, simpleTurn(s, a));
+const applyTurn = (s: MatchState, a: TurnAction) => applyTurnNew(s, simpleTurn(s, a));
+const resultingFacing = (s: MatchState, a: TurnAction): Dir => facingAfterCommand(s, a.unitId, a.to, a.command, a.facing);
 
 /** Defend: the hold-out estimate (6 enemy turns) is priced at this × the Master's safety steepness (masterRisk). */
 const HOLD_OUT = 1.6;

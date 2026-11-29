@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { MAX_HP, activeUnit, type Command, type Target, type Unit, previewEffects, targetById, targetAt, hexDistance, kindOf, trajectoryOf, targetedAbility, meleeReach, abilityDisplayName, isPhysical, isSignature, isBurst } from '../rules';
-import { blockedShot, blockedShotText, blockedShotView, hoverQuick, useGame } from '../store';
+import { activeUnit, maxHpOf, type Target, type Unit, previewEffects, targetById, targetAt, kindOf, targetedAbility, abilityDisplayName, hexKey } from '../rules';
+import { actTargets, blockedShot, blockedShotText, blockedShotView, hoverPlan, useGame } from '../store';
 import { anchorPositions } from '../render/anchors';
-import { CommandMenu } from './CommandMenu';
-import { DamageNumber, DamageTag } from './DamageTag';
+import { DamageNumber, DamageTag, RangeTag } from './DamageTag';
 import { animElapsed, type Impact } from '../anim';
 
 /** How long a Damage Number stays up after impact (fade in, hold, fade out). */
 const POP_MS = 800;
-import { FamiliarDetail } from './FamiliarCard';
-import { ClassIcon, Icon } from './icons';
+import { Icon } from './icons';
 import { TurnMarker } from './TurnMarker';
 
 /** DOM layer over the canvas; children with data-anchor follow 3D anchors. */
@@ -20,10 +18,8 @@ export function Overlay() {
   const hoverHex = useGame((s) => s.hoverHex);
   const hpBars = useGame((s) => s.hpBars);
   const showHpBars = hpBars !== 'off';
-  const hpShown = (hp: number) => hpBars === 'always' || hp < MAX_HP;
-  const rightClick = useGame((s) => s.rightClick);
+  const hpShown = (hp: number, of: Target) => hpBars === 'always' || hp < maxHpOf(of);
   const hoverUnitId = useGame((s) => s.hoverUnitId);
-  const hoverSummon = useGame((s) => s.hoverSummon);
   const anim = useGame((s) => s.anim);
   // HP shown from each impact on, until the turn's result replaces the state
   const [struck, setStruck] = useState<Map<number, number>>(() => new Map());
@@ -110,44 +106,29 @@ export function Overlay() {
   }, []);
 
   const u = activeUnit(match);
-  type Tag = { unit: Target; effect?: ReturnType<typeof previewEffects>[number]; label?: string; note?: string };
+  type Tag = { unit: Target; effect?: ReturnType<typeof previewEffects>[number]; range?: { min: number; max: number; kind: ReturnType<typeof previewEffects>[number]['kind'] }; label?: string; note?: string };
   const tags: Tag[] = [];
-  const quick = hoverQuick({ match, phase, hoverHex, hoverUnitId });
   const blocked = blockedShotView({ match, phase, hoverHex, hoverUnitId });
-  if (u && quick) {
-    const { plan } = quick;
-    const e = previewEffects(match, { unitId: u.id, to: plan.dest, facing: u.facing, command: { type: 'act', target: plan.aim } });
-    for (const ef of e) tags.push({ unit: targetById(match, ef.unitId)!, effect: ef, label: abilityDisplayName(kindOf(u)) });
-  }
-  // a Burst is centred on its user: its preview shows at once, wherever the cursor is
-  const burst = !!u && isBurst(kindOf(u).ability);
-  if (u && phase.kind === 'target' && (hoverHex || burst)) {
-    const command: Command = { type: 'act', target: burst ? phase.to : hoverHex! };
-    const effects = previewEffects(match, { unitId: u.id, to: phase.to, facing: phase.facing, command });
+  const hovered = (hoverUnitId !== null ? targetById(match, hoverUnitId) : undefined) ?? (hoverHex ? targetAt(match, hoverHex) : undefined);
+  const aimHere = u && phase.kind === 'turn' && hoverHex ? actTargets(match).get(hexKey(hoverHex)) : undefined;
+  if (u && aimHere) {
+    // a red or green hex: exactly what an Act on it from here does, to every Unit it reaches
+    const effects = previewEffects(match, { unitId: u.id, to: u.pos, command: { type: 'act', target: aimHere.aim } });
     for (const e of effects) {
       const t = targetById(match, e.unitId);
-      if (t) tags.push({ unit: t, effect: e });
+      if (t) tags.push({ unit: t, effect: e, label: abilityDisplayName(kindOf(u)) });
     }
-    // in range but blocked: say so
-    const t = hoverHex && !burst ? targetAt(match, hoverHex) : undefined;
-    if (!effects.length && t && t.id !== u.id && hoverHex) {
-      const k = kindOf(u);
-      const ab = k.ability;
-      if (ab && 'range' in ab && trajectoryOf(ab) === 'direct' && hexDistance(phase.to, hoverHex) <= ab.range) {
-        tags.push({ unit: t, note: blocked ? blockedShotText(match, blocked) : 'No Clear Angle' });
-      } else if (ab && 'range' in ab && trajectoryOf(ab) === null && hexDistance(phase.to, hoverHex) === 1 && !meleeReach(match, phase.to, hoverHex)) {
-        tags.push({ unit: t, note: 'Too high or low' });
-      }
-    }
-  }
-  // quick-action hover on a target that only a blocked Direct shot could reach
-  if (u && !quick && phase.kind === 'move' && phase.selected) {
-    const t = (hoverUnitId !== null ? targetById(match, hoverUnitId) : undefined) ?? (hoverHex ? targetAt(match, hoverHex) : undefined);
-    if (t && t.id !== u.id && blockedShot(match, u, t)) {
+  } else if (u && phase.kind === 'turn' && hovered && hovered.id !== u.id) {
+    // a target it could reach this turn: the range of results over the hexes it could Act from
+    const plan = hoverPlan(match, hovered);
+    if (plan) {
+      const e = previewEffects(match, { unitId: u.id, to: plan.sources[0].hex, command: { type: 'act', target: hovered.pos } }).find((x) => x.unitId === hovered.id);
+      if (e) tags.push({ unit: hovered, range: { min: plan.min, max: plan.max, kind: e.kind } });
+    } else if (blockedShot(match, u, hovered) && !match.turn?.acted) {
       // a range-1 user is stopped by Height, a ranged one by a blocked Direct shot
       const melee = (targetedAbility(u)?.range ?? 2) <= 1;
-      tags.push({ unit: t, note: melee ? 'Too high or low' : blocked ? blockedShotText(match, blocked) : 'No Clear Angle' });
-    }
+      tags.push({ unit: hovered, note: melee ? 'Too high or low' : blocked ? blockedShotText(match, blocked) : 'No Clear Angle' });
+    } else if (blocked && blocked.target.id === hovered.id) tags.push({ unit: hovered, note: blockedShotText(match, blocked) });
   }
 
   const perUnit = new Map<number, number>();
@@ -159,12 +140,12 @@ export function Overlay() {
         match.units.filter((unit) => struck.get(unit.id) !== 0).map((unit) => (
           <div key={unit.id} className="anchor" data-anchor={`unit:${unit.id}`}>
             <div className="center-bottom">
-              <UnitBars unit={unit} hp={struck.get(unit.id) ?? unit.hp} showHp={hpShown(struck.get(unit.id) ?? unit.hp)} />
+              <UnitBars unit={unit} hp={struck.get(unit.id) ?? unit.hp} showHp={hpShown(struck.get(unit.id) ?? unit.hp, unit)} />
             </div>
           </div>
         ))}
       {showHpBars &&
-        match.obstacles.filter((o) => struck.get(o.id) !== 0 && hpShown(struck.get(o.id) ?? o.hp)).map((o) => (
+        match.obstacles.filter((o) => struck.get(o.id) !== 0 && hpShown(struck.get(o.id) ?? o.hp, o)).map((o) => (
           <div key={o.id} className="anchor" data-anchor={`unit:${o.id}`}>
             <div className="center-bottom">
               <div className="unit-bars">
@@ -183,7 +164,13 @@ export function Overlay() {
             {tags
               .filter((t) => t.unit.id === id)
               .map((t, i) => (
-                t.effect ? <DamageTag key={i} effect={t.effect} label={(perUnit.get(id) ?? 0) > 1 ? t.label : undefined} note={t.note} /> : <div key={i} className="dmg-tag blocked">{t.note}</div>
+                t.effect ? (
+                  <DamageTag key={i} effect={t.effect} label={(perUnit.get(id) ?? 0) > 1 ? t.label : undefined} note={t.note} />
+                ) : t.range ? (
+                  <RangeTag key={i} kind={t.range.kind} min={t.range.min} max={t.range.max} hp={t.unit.hp} />
+                ) : (
+                  <div key={i} className="dmg-tag blocked">{t.note}</div>
+                )
               ))}
           </div>
         </div>
@@ -197,32 +184,7 @@ export function Overlay() {
           </div>
         </div>
       ))}
-      {quick && u && (
-        <div className="anchor" data-anchor="ghost:A">
-          <div className={`ghost-badge ${isPhysical(kindOf(u).ability) ? 'a' : 'm'}`}>
-            <ClassIcon kind={kindOf(u)} size={12} />
-          </div>
-        </div>
-      )}
       <TurnMarker />
-      {phase.kind === 'menu' && phase.sub === 'summon' && hoverSummon && u && (
-        <div className="summon-card-float">
-          <FamiliarDetail kindId={hoverSummon} side={u.side} signature={isSignature(match, u.side, hoverSummon)} />
-        </div>
-      )}
-      {phase.kind === 'menu' && (
-        <div
-          className="anchor top interactive"
-          data-anchor="menu"
-          data-clamp=""
-          onContextMenu={(e) => {
-            e.preventDefault();
-            rightClick();
-          }}
-        >
-          <CommandMenu />
-        </div>
-      )}
     </div>
   );
 }
@@ -240,8 +202,8 @@ function UnitBars({ unit, hp, showHp }: { unit: Unit; hp: number; showHp: boolea
         </div>
       )}
       {showHp && (
-        <div className="hp-bar">
-          {Array.from({ length: 10 }, (_, i) => (
+        <div className={`hp-bar ${maxHpOf(unit) > 10 ? 'master' : ''}`}>
+          {Array.from({ length: maxHpOf(unit) }, (_, i) => (
             <span key={i} className={i < hp ? (unit.side === 0 ? 'on green' : 'on red') : ''} />
           ))}
         </div>

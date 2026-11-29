@@ -11,6 +11,7 @@ import {
   type Unit,
   type UnitKind,
   MAX_HP,
+  maxHpOf,
   computeDamage,
   facingToward,
   hexDistance,
@@ -95,7 +96,7 @@ export function hitReach(k: UnitKind): number {
 
 /** A Unit of `kind` standing at `pos`, for what-if damage. */
 function virtual(kind: UnitKind, side: SideId, pos: Hex, facing = 0): Unit {
-  return { id: -1000 - side, kind: kind.id, side, pos, facing: facing as Unit['facing'], hp: MAX_HP, av: 0, stranded: false, ...(kind.asSignature ? { signature: true } : {}) };
+  return { id: -1000 - side, kind: kind.id, side, pos, facing: facing as Unit['facing'], hp: maxHpOf({ kind: kind.id }), av: 0, stranded: false, ...(kind.asSignature ? { signature: true } : {}) };
 }
 
 /** Damage `attacker` could deal `target` with one hit from `from` (0 if its Ability doesn't damage). */
@@ -180,7 +181,7 @@ function buildPlan(state: MatchState, side: SideId): Plan {
   const myFamiliars = mine.filter((u) => !kindOf(u).isMaster);
 
   // ---- situation ----
-  const material = (us: Unit[]) => us.reduce((a, u) => a + (unitValue(u) * u.hp) / MAX_HP, 0);
+  const material = (us: Unit[]) => us.reduce((a, u) => a + (unitValue(u) * u.hp) / maxHpOf(u), 0);
   const ratio = material(mine) / Math.max(1, material(theirs));
   // the one measure of being ahead: material share, Stones and Mana (the move scorer's push reads it)
   const myStones = state.stones.filter((x) => x.owner === side).length;
@@ -225,7 +226,7 @@ function buildPlan(state: MatchState, side: SideId): Plan {
     }
     return best;
   };
-  const local = (us: Unit[], h: Hex) => us.reduce((a, u) => a + (hexDistance(u.pos, h) <= 5 ? (unitValue(u) * u.hp) / MAX_HP : 0), 0);
+  const local = (us: Unit[], h: Hex) => us.reduce((a, u) => a + (hexDistance(u.pos, h) <= 5 ? (unitValue(u) * u.hp) / maxHpOf(u) : 0), 0);
 
   // R1: own Stones an enemy could end its next move on (its movement, not a straight distance).
   const enemyCanEnd = new Set<string>();
@@ -303,7 +304,7 @@ function buildPlan(state: MatchState, side: SideId): Plan {
     if (strong) needs.push({ tag: 'answer', weight: 0.4 * (unitValue(strong) / 3), target: strong });
   }
   const ownHealerNear = master && myFamiliars.some((u) => kindOf(u).ability.kind === 'heal' && hexDistance(u.pos, master.pos) <= 6);
-  if (master && (posture.defend > 0 || master.hp < MAX_HP)) needs.push({ tag: 'heal', weight: 0.8 * Math.max(posture.defend, (MAX_HP - master.hp) / MAX_HP) * (ownHealerNear ? 0.3 : 1) });
+  if (master && (posture.defend > 0 || master.hp < maxHpOf(master))) needs.push({ tag: 'heal', weight: 0.8 * Math.max(posture.defend, (maxHpOf(master) - master.hp) / maxHpOf(master)) * (ownHealerNear ? 0.3 : 1) });
   if (posture.squeeze > 0) needs.push({ tag: 'hold', weight: 0.8 * posture.squeeze });
   if (posture.kill > 0) needs.push({ tag: 'assassin', weight: 1.2 * posture.kill });
   needs.push({ tag: 'fight', weight: 0.4 });

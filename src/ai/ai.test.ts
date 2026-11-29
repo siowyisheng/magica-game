@@ -3,6 +3,24 @@ import { applyTurn, createMatch, facingToward, hex, validateTurn, type MapDef, t
 import { autoLoadout, chooseAction } from './ai';
 import { loadoutProblems, kindOf, randomLoadout, mulberry32, FAMILIARS } from '../rules';
 import { generateRandomMap as makeTestMap } from '../rules';
+import type { Command, Hex, TurnAction } from '../rules';
+
+/** A Turn's Command (its first Act or Summon), or Wait. */
+const cmdOf = (a: TurnAction): Command => a.steps.find((s) => s.type !== 'move') ?? { type: 'wait' };
+/** A Turn's Summon, if it has one. */
+const summonOf = (a: TurnAction): Command => a.steps.find((s) => s.type === 'summon') ?? cmdOf(a);
+/** Where a Turn's Unit ends: its last move, or where it stood. */
+const endOf = (a: TurnAction, st: MatchState): Hex => {
+  const moves = a.steps.filter((s) => s.type === 'move');
+  return moves.length ? (moves[moves.length - 1] as { to: Hex }).to : st.units.find((u) => u.id === a.unitId)!.pos;
+};
+/** Where a Turn's Unit Acts or Summons from (its move before the Command), else where it ends. */
+export const fromOf = (a: TurnAction, st: MatchState): Hex => {
+  const i = a.steps.findIndex((s) => s.type !== 'move');
+  if (i < 0) return endOf(a, st);
+  const before = a.steps.slice(0, i).filter((s) => s.type === 'move');
+  return before.length ? (before[before.length - 1] as { to: Hex }).to : st.units.find((u) => u.id === a.unitId)!.pos;
+};
 
 /** A fixed random map (the same every run): Scaffold Ford is gone. */
 const TEST_MAP = makeTestMap(20261127);
@@ -48,7 +66,7 @@ describe('AI', () => {
     st.obstacles[0].hp = 3;
     st.activeUnitId = 50;
     const a = chooseAction(st);
-    expect(a.command).toEqual({ type: 'act', target: hex(4, 1) });
+    expect(cmdOf(a)).toEqual({ type: 'act', target: hex(4, 1) });
   });
 
   it('builds valid Auto Loadouts and only summons from its Loadout', () => {
@@ -64,7 +82,8 @@ describe('AI', () => {
     let st = createMatch(TEST_MAP, { ai: [true, true], seed: 5, rosters: [heavy, heavy], signatures: [sig, sig] });
     for (let i = 0; i < 80 && st.winner === null; i++) {
       const a = chooseAction(st);
-      if (a.command.type === 'summon') expect(heavy).toContain(a.command.kind);
+      const c = cmdOf(a);
+      if (c.type === 'summon') expect(heavy).toContain(c.kind);
       st = applyTurn(st, a).state;
       for (const side of [0, 1] as const)
         for (const id of heavy) expect(st.units.filter((u) => u.side === side && u.kind === id).length).toBeLessThanOrEqual(id === sig ? 3 : 1);
@@ -104,8 +123,9 @@ describe('healers', () => {
     s.sides[1].mana = 60;
     const a = chooseAction(s);
     expect(validateTurn(s, a)).toBeNull();
-    expect(a.command.type).toBe('act');
-    expect(a.command.type === 'act' && a.command.target).toEqual(mender.pos);
+    expect(cmdOf(a).type).toBe('act');
+    const c = cmdOf(a);
+    expect(c.type === 'act' && c.target).toEqual(mender.pos);
   });
 });
 
@@ -116,7 +136,7 @@ describe('Stones and pointless hits', () => {
       const me = st.units.find((u) => u.id === st.activeUnitId)!;
       const a = chooseAction(st);
       const r = applyTurn(st, a);
-      const c = a.command;
+      const c = cmdOf(a);
       const damaging = c.type === 'act' && kindOf(me).ability.kind === 'damage';
       if (damaging) {
         const hurt = r.events.some((e) => e.type === 'damage' && e.amount > 0 && (st.units.find((u) => u.id === e.unitId)?.side ?? -1) !== me.side);
@@ -136,7 +156,7 @@ describe('Stones and pointless hits', () => {
     st.units.push({ id: 51, kind: 'clod', side: 1, pos: hex(8, 2), facing: 3, hp: 10, av: 30, stranded: false });
     st.units.forEach((u) => { if (u.id !== 50) u.av = Math.max(u.av, 30); });
     st.activeUnitId = 50;
-    expect(chooseAction(st).to).toEqual(hex(4, 2));
+    expect(endOf(chooseAction(st), st)).toEqual(hex(4, 2));
   });
 });
 
@@ -154,7 +174,7 @@ describe('pathfinding over cliffs', () => {
     const map: MapDef = { name: 't', hexes, waterLevel: 0, startClock: 600, spawns: [hex(0, 5), hex(0, 0)], spawnFacing: [0, 0] };
     const st = createMatch(map, { ai: [true, true], masters: ['regent', 'hermit'] });
     st.units.push({ id: 60, kind: 'treant', side: 0, pos: hex(6, 5), facing: 0, hp: 10, av: 0, stranded: false });
-    st.units.forEach((u) => { if (u.id !== 60) u.av = 50; });
+    st.units.forEach((u) => { if (u.id !== 60) u.av = 500; }); // the Masters stay out of it
     st.activeUnitId = 60;
     return st;
   };
@@ -191,6 +211,7 @@ describe('Plan: Defend (docs/ai-plan.md)', () => {
     // a harmless enemy Master (Hermit), so the Vortex is the danger
     const st = createMatch(map, { ai: [true, true], masters: ['regent', 'hermit'], rosters: [roster, roster] });
     const me = st.units.find((u) => u.side === 0)!;
+    me.hp = 10; // already hurt
     // a Vortex two turns from killing the Regent, on an otherwise empty board
     st.units.push({ id: 77, kind: 'djinn', side: 1, pos: hex(7, 4), facing: 3, hp: 10, av: 20, stranded: false });
     st.units.forEach((u) => { if (u.id !== me.id) u.av = Math.max(u.av, 20); });
@@ -207,14 +228,14 @@ describe('Plan: Defend (docs/ai-plan.md)', () => {
     expect(p.dominant).toBe('defend');
     expect(kindOf(p.threats[0].unit.kind).id).toBe('djinn');
     const a = chooseAction(st);
-    expect(a.command.type).toBe('summon');
-    if (a.command.type === 'summon') expect(kindOf(a.command.kind).element).toBe('fire');
+    expect(summonOf(a).type).toBe('summon');
+    { const c = summonOf(a); if (c.type === 'summon') expect(kindOf(c.kind).element).toBe('fire'); }
   });
 
   it('with only 40 Mana, still summons a Fire answer (not a cheaper non-answer)', () => {
     const a = chooseAction(setup(40));
-    expect(a.command.type).toBe('summon');
-    if (a.command.type === 'summon') expect(kindOf(a.command.kind).element).toBe('fire');
+    expect(summonOf(a).type).toBe('summon');
+    { const c = summonOf(a); if (c.type === 'summon') expect(kindOf(c.kind).element).toBe('fire'); }
   });
 });
 
@@ -232,7 +253,7 @@ describe('Plan: Defend on a Magic Stone', () => {
     st.units.forEach((u) => { if (u.id !== me.id) u.av = Math.max(u.av, 20); });
     me.av = 0;
     st.activeUnitId = me.id;
-    expect(chooseAction(st).to).toEqual(hex(4, 7));
+    expect(endOf(chooseAction(st), st)).toEqual(hex(4, 7));
   });
 });
 
@@ -247,7 +268,7 @@ describe('a hurt Master in a replayed match (Duelist vs Warlock)', () => {
       const st = r.states[4];
       const a = chooseAction(st);
       expect(a.unitId).toBe(2);
-      expect(a.command).toEqual({ type: 'act', target: { q: 6, r: 2 } });
+      expect(cmdOf(a)).toEqual({ type: 'act', target: { q: 6, r: 2 } });
     } finally {
       endTemporaryBalance();
     }
@@ -270,7 +291,7 @@ describe('Hard takes a free kill (Vampire vs Gorgon)', () => {
     try {
       const a = chooseAction(r.states[384], undefined, 'hard');
       expect(a.unitId).toBe(50);
-      expect(a.command.type).toBe('act');
+      expect(cmdOf(a).type).toBe('act');
     } finally {
       endTemporaryBalance();
     }
@@ -279,7 +300,7 @@ describe('Hard takes a free kill (Vampire vs Gorgon)', () => {
   it('waiting, faces the harmless Clay next to it, not a far enemy that cannot reach it', async () => {
     const { rankCandidates, AI_WEIGHTS } = await import('./ai');
     const r = await load();
-    const w = rankCandidates(r.states[384], AI_WEIGHTS).candidates.find((c) => c.action.command.type === 'wait' && c.action.to.q === 2 && c.action.to.r === 16)!;
+    const w = rankCandidates(r.states[384], AI_WEIGHTS).candidates.find((c) => c.command?.type === 'wait' && c.end.q === 2 && c.end.r === 16)!;
     expect(w.action.facing).toBe(facingToward(hex(2, 16), hex(1, 17)));
   });
 });
@@ -296,7 +317,7 @@ describe('a Master judging hits by when they land (Gorgon vs Herald)', () => {
       expect(st.sides[1].mana).toBe(0);
       const a = chooseAction(st);
       expect(a.unitId).toBe(1);
-      expect(a.to).not.toEqual({ q: 5, r: 6 }); // there, Sling 3 + Meteor 7 kill it
+      expect(endOf(a, st)).not.toEqual({ q: 5, r: 6 }); // there, Sling 3 + Meteor 7 kill it
     } finally {
       endTemporaryBalance();
     }
@@ -318,7 +339,7 @@ describe('a safe Master stages forward (Lamia vs Oracle)', () => {
       const plan = makePlan(st, 0);
       expect(plan.posture.defend).toBe(0);
       const a = chooseAction(st);
-      expect(hexDistance(a.to, plan.objective!)).toBeLessThanOrEqual(hexDistance(me.pos, plan.objective!) - 3);
+      expect(hexDistance(endOf(a, st), plan.objective!)).toBeLessThanOrEqual(hexDistance(me.pos, plan.objective!) - 3);
     } finally {
       endTemporaryBalance();
     }
@@ -336,7 +357,7 @@ describe('a Familiar counting enemy turns that tie with its own (Lancer vs Oracl
       const st = r.states[32];
       const a = chooseAction(st);
       expect(a.unitId).toBe(18);
-      expect(a.to).not.toEqual({ q: 12, r: 6 }); // there, the Hydra's hit (10) kills it
+      expect(endOf(a, st)).not.toEqual({ q: 12, r: 6 }); // there, the Hydra's hit (10) kills it
     } finally {
       endTemporaryBalance();
     }
@@ -354,7 +375,7 @@ describe("a Master counting a hit it can't outrun twice (Savage vs Ronin)", () =
       // before the Ronin (Move 3) can get out of its reach
       const a = chooseAction(r.states[0]);
       expect(a.unitId).toBe(2);
-      expect(a.to).not.toEqual({ q: 6, r: 3 });
+      expect(endOf(a, r.states[0])).not.toEqual({ q: 6, r: 3 });
     } finally {
       endTemporaryBalance();
     }
@@ -369,7 +390,7 @@ describe("a Master counting a hit it can't outrun twice (Savage vs Ronin)", () =
       // 7:03, the replay's own line: the Ronin at 5 HP, every hex it can reach in the Savage's reach
       const st = r.states[2];
       const a = chooseAction(st);
-      expect(a.command.type).toBe('summon');
+      expect(cmdOf(a).type).toBe('summon');
       // the Savage's next turn: it can no longer shoot the Ronin
       const after = applyTurn(st, a).state;
       const savage = after.units.find((u: { kind: string }) => u.kind === 'savage')!;
@@ -377,7 +398,8 @@ describe("a Master counting a hit it can't outrun twice (Savage vs Ronin)", () =
       expect(ronin).toBeDefined();
       const shot = chooseAction(after);
       expect(shot.unitId).toBe(savage.id);
-      if (shot.command.type === 'act') expect(shot.command.target).not.toEqual(ronin.pos);
+      const c = cmdOf(shot);
+      if (c.type === 'act') expect(c.target).not.toEqual(ronin.pos);
     } finally {
       endTemporaryBalance();
     }
@@ -404,7 +426,7 @@ describe('vacated hexes, turn-order ties and Stone holders (Hermit vs Lich)', ()
       const a = chooseAction(st);
       // at (10,1) the Hydra steps onto the Stone it leaves and hits it: that's no refuge
       expect(a.unitId).toBe(20);
-      expect(a.to).not.toEqual({ q: 10, r: 1 });
+      expect(endOf(a, st)).not.toEqual({ q: 10, r: 1 });
     } finally {
       await done();
     }
@@ -415,7 +437,7 @@ describe('vacated hexes, turn-order ties and Stone holders (Hermit vs Lich)', ()
       const st = noDjinn(await at(55));
       const a = chooseAction(st);
       expect(a.unitId).toBe(27);
-      expect(a.command).toEqual({ type: 'act', target: { q: 4, r: 6 } });
+      expect(cmdOf(a)).toEqual({ type: 'act', target: { q: 4, r: 6 } });
     } finally {
       await done();
     }
@@ -426,7 +448,7 @@ describe('vacated hexes, turn-order ties and Stone holders (Hermit vs Lich)', ()
       const st = noDjinn(await at(48));
       const a = chooseAction(st);
       expect(a.unitId).toBe(27);
-      expect(a.command).toEqual({ type: 'act', target: { q: 4, r: 6 } });
+      expect(cmdOf(a)).toEqual({ type: 'act', target: { q: 4, r: 6 } });
     } finally {
       await done();
     }
@@ -439,10 +461,10 @@ describe('the light scorer (for Hard\'s playouts)', () => {
     const st = createMatch(TEST_MAP, { ai: [true, true], seed: 3, masters: ['regent', 'lich'], rosters: [randomLoadout(mulberry32(1)), randomLoadout(mulberry32(2))] });
     let s = st;
     for (let i = 0; i < 12 && s.winner === null; i++) s = applyTurn(s, chooseAction(s, undefined, 'normal')).state;
-    const full = rankCandidates(s, AI_WEIGHTS).candidates;
-    const light = rankCandidates(s, AI_WEIGHTS, { light: true }).candidates;
+    const full = rankCandidates(s, AI_WEIGHTS).candidates.filter((c) => !c.followUp);
+    const light = rankCandidates(s, AI_WEIGHTS, { light: true }).candidates.filter((c) => !c.followUp);
     // the same moves are on the list (only their scores are rougher)
-    expect(new Set(light.map((c) => `${c.action.to.q},${c.action.to.r}:${JSON.stringify(c.action.command)}`)).size).toBe(new Set(full.map((c) => `${c.action.to.q},${c.action.to.r}:${JSON.stringify(c.action.command)}`)).size);
+    expect(new Set(light.map((c) => `${c.end.q},${c.end.r}:${JSON.stringify(c.command)}`)).size).toBe(new Set(full.map((c) => `${c.end.q},${c.end.r}:${JSON.stringify(c.command)}`)).size);
     expect(LOOKAHEAD.light).toBe(true);
     const a = chooseAction(s, undefined, 'hard');
     expect(validateTurn(s, a)).toBeNull();
@@ -480,10 +502,10 @@ describe('Hex and Entangle', () => {
     await withAbility({ kind: 'entangle' }, () => {
       const st = setup();
       const a = chooseAction(st, undefined, 'normal');
-      expect(a.command.type).toBe('act');
-      if (a.command.type === 'act') expect(enemyAt(st, a.command.target)).toBeDefined();
+      expect(cmdOf(a).type).toBe('act');
+      { const c = cmdOf(a); if (c.type === 'act') expect(enemyAt(st, c.target)).toBeDefined(); }
       for (const u of st.units) if (u.side === 1) u.entangled = true;
-      expect(chooseAction(st, undefined, 'normal').command.type).not.toBe('act');
+      expect(cmdOf(chooseAction(st, undefined, 'normal')).type).not.toBe('act');
     });
   });
 
@@ -491,10 +513,10 @@ describe('Hex and Entangle', () => {
     await withAbility({ kind: 'hex', amount: 3, minutes: 180 }, () => {
       const st = setup();
       const a = chooseAction(st, undefined, 'normal');
-      expect(a.command.type).toBe('act');
-      if (a.command.type === 'act') expect(enemyAt(st, a.command.target)).toBeDefined();
+      expect(cmdOf(a).type).toBe('act');
+      { const c = cmdOf(a); if (c.type === 'act') expect(enemyAt(st, c.target)).toBeDefined(); }
       for (const u of st.units) if (u.side === 1) u.hex = { amount: 3, until: st.clock + 300 };
-      expect(chooseAction(st, undefined, 'normal').command.type).not.toBe('act');
+      expect(cmdOf(chooseAction(st, undefined, 'normal')).type).not.toBe('act');
     });
   });
 });

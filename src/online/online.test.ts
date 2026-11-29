@@ -52,7 +52,7 @@ describe('Match Reports', () => {
     const b = report({ playerId: 'b', replay: { ...a.replay, times: [1500] } });
     expect(comparisonKey(a)).toBe(comparisonKey(b));
     expect(comparisonKey(report({ result: { winner: 1, reason: 'master' } }))).not.toBe(comparisonKey(a));
-    expect(comparisonKey(report({ replay: { ...a.replay, actions: [{ unitId: 1, to: { q: 0, r: 0 }, facing: 0, command: { type: 'wait' } }] } }))).not.toBe(comparisonKey(a));
+    expect(comparisonKey(report({ replay: { ...a.replay, actions: [{ unitId: 1, steps: [], facing: 0 }] } }))).not.toBe(comparisonKey(a));
   });
 
   it('is Confirmed when both agree, Contested when they differ, Unconfirmed when one never comes', () => {

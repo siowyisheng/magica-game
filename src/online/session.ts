@@ -7,6 +7,7 @@
 
 import { create } from 'zustand';
 import {
+  mulberry32,
   applyTemporaryBalance,
   applyTurn,
   createMatch,
@@ -17,8 +18,9 @@ import {
   type MatchState,
   type SideId,
   type TurnAction,
+  type Step,
 } from '../rules';
-import { useGame, setLocalSuspended, setOnlineHooks } from '../store';
+import { useGame, setLocalSuspended, setOnlineHooks, randomStartClock } from '../store';
 import { createGame, ensureIdentity, history, loadIdentity, submitReport, wake, type Identity } from './api';
 import { banksAfter, clockFace, DEFAULT_TIME, PAUSE_MAX_MS, PAUSES_PER_PLAYER, PLANNING_MS, TIMEOUT_GRACE_MS, turnAllowance, ABANDON_MS, type Banks, startBanks, type TimeSettings, validTime } from './clock';
 import { commitPick, randomHex, rulesFingerprint, verifyPick } from './fingerprint';
@@ -298,6 +300,8 @@ async function receive(m: PeerMsg) {
     }
     case 'turn':
       return receiveTurn(m.n, { action: m.action, ms: m.ms, timeout: m.timeout }, theirs);
+    case 'steps':
+      return receiveSteps(m.n, m.steps, theirs);
     case 'pause':
       return applyPause(theirs);
     case 'resume':
@@ -336,8 +340,10 @@ function beginPlanning(alreadyStarted = false) {
     masters: [picks[0].master, picks[1].master],
     rosters: [picks[0].familiars, picks[1].familiars],
     signatures: [picks[0].signature, picks[1].signature],
+    // a time of day both sides draw from the shared seed; Upkeep stays off online
+    startClock: randomStartClock(mulberry32(seed ^ 0x5eed)),
   });
-  setOnlineHooks({ side: get().mySide!, onLocalTurn: localTurn, onPause: togglePauseOnline, canAct: () => get().stage === 'playing' && !get().pause });
+  setOnlineHooks({ side: get().mySide!, onLocalTurn: localTurn, onLocalSteps: localSteps, onPause: togglePauseOnline, canAct: () => get().stage === 'playing' && !get().pause });
   useGame.getState().startOnlineMatch(start, `Online vs ${get().opponent?.name ?? 'opponent'}`);
   set({ stage: 'planning', planningEndsAt: Date.now() + PLANNING_MS, ready: [false, false], turns: [], banks: startBanks(get().time), elapsed: 0 });
   if (alreadyStarted) startPlaying();
@@ -380,6 +386,26 @@ function localTurn(action: TurnAction, timeout = false) {
   send({ t: 'turn', n, action, ms: turn.ms, ...(timeout ? { timeout } : {}) });
 }
 
+/** This player committed steps of the turn in progress: the other player sees them as they happen. */
+function localSteps(steps: Step[]) {
+  send({ t: 'steps', n: get().turns.length, steps });
+}
+
+/** The other player's committed steps of turn `n`, shown as they happen. */
+function receiveSteps(n: number, steps: Step[], from: SideId) {
+  if (n !== get().turns.length || moverSide() !== from) return;
+  const g = useGame.getState();
+  if (g.anim || g.busy) {
+    setTimeout(() => receiveSteps(n, steps, from), 60);
+    return;
+  }
+  // only what extends what is shown already (a stale message is dropped)
+  const have = g.turnSteps;
+  if (steps.length <= have.length || JSON.stringify(steps.slice(0, have.length)) !== JSON.stringify(have)) return;
+  if (validateTurn(g.turnBase, { unitId: g.turnBase.activeUnitId!, steps, facing: 0 })) return;
+  g.playRemoteSteps(steps);
+}
+
 function addTurn(turn: Turn, side: SideId) {
   const turns = [...get().turns, turn];
   const banks = [...get().banks] as Banks;
@@ -393,14 +419,17 @@ function receiveTurn(n: number, turn: Turn, from: SideId) {
     const g = useGame.getState();
     // its turn only, and a legal one (a rejoin's sync fixes anything else)
     if (moverSide() !== from && !(turn.timeout && moverSide() === s.mySide)) return send({ t: 'sync-request' });
-    if (g.anim) {
+    if (g.anim || g.busy) {
       // wait for the animation to end so turns apply in order
       setTimeout(() => receiveTurn(n, turn, from), 60);
       return;
     }
-    if (validateTurn(g.match, turn.action)) return;
+    if (validateTurn(g.turnBase, turn.action)) return;
+    // what is shown already must be the start of this turn; if not, start the turn again from its base
+    const shown = g.turnSteps;
+    if (JSON.stringify(turn.action.steps.slice(0, shown.length)) !== JSON.stringify(shown)) g.loadOnlinePosition(g.turnBase, start!, get().turns.map((t) => t.action));
     addTurn(turn, moverSide()!);
-    g.playRemote(turn.action);
+    useGame.getState().playRemote(turn.action);
     return;
   }
   if (n < s.turns.length) {
@@ -433,11 +462,14 @@ function sideOfTurn(i: number, turns: Turn[]): SideId {
   return st.units.find((u) => u.id === st.activeUnitId)!.side;
 }
 
-/** A Wait in place for the Unit whose turn it is (a Timeout). */
-function timeoutAction(): TurnAction | null {
-  const m = useGame.getState().match;
+/** A Timeout: the turn ends where it stands, with the steps taken so far (the other player's: those shown here). */
+function timeoutAction(mine: boolean): TurnAction | null {
+  const g = useGame.getState();
+  const m = g.match;
   const u = m.units.find((x) => x.id === m.activeUnitId);
-  return u ? { unitId: u.id, to: u.pos, facing: u.facing, command: { type: 'wait' } } : null;
+  if (!u) return null;
+  const steps = mine ? g.turnSteps : g.turnSteps.slice(0, g.committed);
+  return { unitId: u.id, steps, facing: mine ? u.facing : (g.commitBase.units.find((x) => x.id === u.id)?.facing ?? u.facing) };
 }
 
 // ---- the clock
@@ -462,21 +494,23 @@ function tick() {
     if (g.match.winner !== null && !s.result) finish({ winner: g.match.winner, reason: endReason(g.match) });
     return;
   }
-  if (g.anim || s.pause) return;
+  if (g.anim || g.busy || s.pause) return;
   const elapsed = s.elapsed + dt;
   set({ elapsed });
   const allowance = turnAllowance(s.banks[mover], s.time);
   if (mover === s.mySide && elapsed >= allowance) {
     // my clock ran out: my Unit Waits (a Timeout)
-    const a = timeoutAction();
+    const a = timeoutAction(true);
     if (a) {
       localTurn(a, true);
       g.playRemote(a);
     }
   } else if (mover !== s.mySide && elapsed >= allowance + TIMEOUT_GRACE_MS) {
     // the other player is silent past their clock: their Unit Waits, and I tell them
-    const a = timeoutAction();
+    const a = timeoutAction(false);
     if (a) {
+      // back to what they committed, then end the turn there
+      if (g.turnSteps.length > g.committed) g.loadOnlinePosition(g.turnBase, start!, s.turns.map((t) => t.action));
       const n = s.turns.length;
       addTurn({ action: a, ms: Math.round(allowance), timeout: true }, mover);
       send({ t: 'turn', n, action: a, ms: Math.round(allowance), timeout: true });
