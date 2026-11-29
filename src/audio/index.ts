@@ -110,13 +110,10 @@ function phaseDepth(p: Phase): number {
   switch (p.kind) {
     case 'idle':
       return -1;
-    case 'move':
+    case 'turn':
       return 0;
-    case 'menu':
-      return p.sub ? 2 : 1;
-    case 'target':
-    case 'summonDir':
-      return 3;
+    case 'summon':
+      return 1;
   }
 }
 
@@ -211,8 +208,6 @@ export function installAudio(): void {
     const a = s.phase;
     const b = prev.phase;
     if (a.kind === 'idle' || b.kind === 'idle' || quiet) return;
-    if (a.kind === 'menu' && b.kind === 'menu' && !a.sub === !b.sub && (a.facing !== b.facing)) return play({ name: 'facing' });
-    if (a.kind === 'move' && b.kind === 'move') return play({ name: 'toggle', on: a.selected });
     const da = phaseDepth(a);
     const db = phaseDepth(b);
     if (da > db) play({ name: 'select' });

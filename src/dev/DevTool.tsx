@@ -38,7 +38,7 @@ import {
   HEX_AMOUNT,
   HEX_MINUTES,
 } from '../rules';
-import { useGame } from '../store';
+import { upkeepSetting, useGame } from '../store';
 import { ELEMENT_COLORS, unitIconUrl } from '../render/sprites';
 import {
   CAN_WRITE_REPO,
@@ -58,7 +58,7 @@ import {
   writeRepoBalance,
 } from './balance';
 
-const STAT_KEYS: (keyof Stats)[] = ['atk', 'def', 'mp', 'mdf', 'spd', 'mov'];
+const STAT_KEYS: Exclude<keyof Stats, 'mana'>[] = ['atk', 'mp', 'def', 'mdf', 'spd', 'mov'];
 const MOVE_TYPES: MoveType[] = ['walk', 'slow', 'fly', 'swim', 'wade'];
 const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 
@@ -107,6 +107,7 @@ export function DevTool() {
         <b>Dev tools — unit balance</b>
         <span className="muted small">Edits are saved in this browser and apply to new matches.</span>
         <span className="spacer" />
+        <UpkeepToggle />
         {message && <span className="flash">{message}</span>}
         <button onClick={() => setSetupOpen(true)}>New match…</button>
         <button onClick={() => setScreen('game')}>Back to game</button>
@@ -337,10 +338,15 @@ function KindForm({ kind, edit, openAbility }: { kind: UnitKind; edit: (f: (k: U
 
       <div className="title">Stats</div>
       <div className="dev-section stats">
+        {kind.isMaster && (
+          <span className="dev-stat">
+            <Num label="MANA" value={kind.stats.mana ?? 0} min={0} max={40} shipped={shipped.stats.mana ?? 0} onChange={(v) => edit((k) => void (k.stats.mana = v))} />
+          </span>
+        )}
         {STAT_KEYS.map((s) => (
           <span key={s} className="dev-stat">
             <Num label={s.toUpperCase()} value={kind.stats[s]} min={0} max={40} shipped={shipped.stats[s]} onChange={(v) => edit((k) => void (k.stats[s] = v))} />
-            {summon && (s === 'atk' || s === 'mp') && (
+            {(s === 'atk' || s === 'mp') && (
               <button className="dev-zero" title={`Set ${s.toUpperCase()} to 0`} disabled={kind.stats[s] === 0} onClick={() => edit((k) => void (k.stats[s] = 0))}>
                 0
               </button>
@@ -348,7 +354,7 @@ function KindForm({ kind, edit, openAbility }: { kind: UnitKind; edit: (f: (k: U
           </span>
         ))}
       </div>
-      {summon && kind.stats.atk > 0 && kind.stats.mp > 0 && (
+      {kind.stats.atk > 0 && kind.stats.mp > 0 && (
         <div className="dev-section">
           <span className="bad small">
             Uses both ATK and MP, but {kind.ability.name} only uses {powerStat(kind).toUpperCase()}.
@@ -661,11 +667,37 @@ function BudgetRow({ kind, edit }: { kind: UnitKind; edit: (f: (k: UnitKind) => 
         title="Replace the stats with a random spread on the Stat Budget, for this Master's Ability range"
         onClick={() => {
           const s = generateSpread(mulberry32((Date.now() ^ (Math.random() * 1e9)) >>> 0), range);
-          if (s) edit((k) => void (k.stats = s));
+          // the generator works in MP: for a Master that is its MANA (its Ability is physical)
+          if (s) edit((k) => void (k.stats = { ...s, mana: s.mp, mp: 0 }));
         }}
       >
         Roll a balanced spread
       </button>
     </div>
+  );
+}
+
+/**
+ * A testing switch: charge Upkeep again in new matches (off by default, never online).
+ * Temporary: Upkeep is expected to be removed once tested without it.
+ */
+function UpkeepToggle() {
+  const [on, setOn] = useState(upkeepSetting());
+  return (
+    <label className="dev-check" title="Charge Upkeep (Cost ÷ 8 per Familiar per hour) in new matches. Off by default; never in Online Matches.">
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => {
+          try {
+            localStorage.setItem('magica.dev.upkeep', e.target.checked ? '1' : '0');
+          } catch {
+            /* storage unavailable */
+          }
+          setOn(e.target.checked);
+        }}
+      />{' '}
+      Upkeep (new matches)
+    </label>
   );
 }

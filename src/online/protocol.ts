@@ -1,12 +1,12 @@
 // Messages between the two players' games in an Online Match (over the direct
 // connection), and between a game and the server (over its WebSocket).
 
-import type { MapDef, TurnAction } from '../rules/types';
+import type { MapDef, Step, TurnAction } from '../rules/types';
 import type { MatchResult } from './report';
 import type { TimeSettings } from './clock';
 
 /** Bumped whenever these messages change. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** A player's hidden choice before the Planning Phase. */
 export interface Pick {
@@ -24,6 +24,8 @@ export type PeerMsg =
   | { t: 'ready' }
   /** Turn `n` (0-based), the time it took, and whether it was a Timeout. */
   | { t: 'turn'; n: number; action: TurnAction; ms: number; timeout?: boolean }
+  /** The committed steps of turn `n` so far, while it is still being played. */
+  | { t: 'steps'; n: number; steps: Step[] }
   | { t: 'pause' }
   | { t: 'resume' }
   | { t: 'resign' }

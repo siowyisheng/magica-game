@@ -167,17 +167,19 @@ export function exportReplayJson(r: Replay): string {
 /**
  * The Replay format's version. 2: one Ability per Unit (the Act Command), and
  * Speed shifted down by 6. 3: one of each Familiar on the map (Signatures up to
- * 3), and Mana Income following the Master's Alignment. Older Replays can't be
- * watched: their turns may no longer be legal, or play out differently.
+ * 3), and Mana Income following the Master's Alignment. 4: Turns of several
+ * steps (move, act, move again) ending at End Turn, 20-HP Masters with MANA, and
+ * Upkeep off. Older Replays can't be watched: their turns may no longer be legal,
+ * or play out differently.
  */
-export const REPLAY_VERSION = 3;
+export const REPLAY_VERSION = 4;
 
 /** True for a Replay recorded before the current version. */
 export function isOldReplay(r: Pick<Replay, 'actions' | 'balance' | 'version'>): boolean {
-  return (r.version ?? 0) < REPLAY_VERSION || r.actions.some((a) => (a.command.type as string) === 'attack' || (a.command.type as string) === 'magic') || isOldBalance(r.balance);
+  return (r.version ?? 0) < REPLAY_VERSION || r.actions.some((a) => !Array.isArray((a as { steps?: unknown }).steps)) || isOldBalance(r.balance);
 }
 
-const OLD_REPLAY = 'it was recorded under older rules (before Signature Familiars)';
+const OLD_REPLAY = 'it was recorded under older rules (before Turns of several steps and 20-HP Masters)';
 
 /** Parse an exported Replay; it is stored as a new, saved Replay. */
 export function importReplayJson(text: string): Replay {
@@ -195,7 +197,7 @@ export function importReplayJson(text: string): Replay {
 export function replayProblem(r: Pick<Replay, 'initial' | 'actions' | 'balance' | 'version'>): string | null {
   if (isOldReplay(r)) return OLD_REPLAY;
   const kinds = new Set<string>(r.initial.units.map((u) => u.kind));
-  for (const a of r.actions) if (a.command.type === 'summon') kinds.add(a.command.kind);
+  for (const a of r.actions) for (const s of a.steps) if (s.type === 'summon') kinds.add(s.kind);
   for (const k of kinds)
     try {
       kindOf(k);

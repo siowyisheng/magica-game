@@ -9,29 +9,19 @@ import {
   type SideId,
   type Unit,
   activeUnit,
-  canStandOn,
   hexDistance,
   hexEq,
   hexKey,
-  hexesInRange,
   kindOf,
-  isPhysical,
-  planAct,
   mapHexAt,
   neighbor,
-  pathTo,
-  reachable,
   surfaceHeight,
   surfaceOf,
   unitAt,
   DIRS,
-  minAimDistance,
-  validateTurn,
-  type Command,
   unitReach,
-  facingTowardTarget,
 } from '../rules';
-import { blockedShotView, hoverQuick, summonDirToward, useGame } from '../store';
+import { actTargets, blockedShotView, hoverPlan, moveHighlights, summonDirToward, validSummonDirs, useGame } from '../store';
 import { classColor, classIconName, iconPixels, type IconName } from '../ui/icons';
 import { FENCE_HEIGHT, cornerPosts, fenceGeometry, regionSegments, ribbonGeometry, type LineStyle } from './outlines';
 import {
@@ -47,7 +37,7 @@ import {
   unitOutlineTexture,
   unitTexture,
 } from './sprites';
-import { FLY_LAND_MS, FLY_RISE_MS, KO_FADE_MS, SUMMON_PHASES, animElapsed, fliesKind, moveDurationMs, type AnimStep } from '../anim';
+import { CAPTURE_PEAK, FLIP_PEAK, FLY_LAND_MS, FLY_RISE_MS, KO_FADE_MS, SUMMON_PHASES, animElapsed, fliesKind, moveDurationMs, type AnimStep } from '../anim';
 import { Overlay } from '../ui/Overlay';
 import { EMPOWER_COLOR, EmpowerFx, EntangleRoots, StatusAura, StoneHealFx } from './effects';
 import { anchorPositions, anchorSources } from './anchors';
@@ -175,7 +165,20 @@ const lightTex = (() => {
   return new THREE.CanvasTexture(cv);
 })();
 
-/** A Magic Stone hex: the whole column takes its controller's colour and glows softly. */
+const shardGeo = new THREE.TetrahedronGeometry(0.11);
+/** Directions the shards of a flipped Stone fly off in (unit vectors on the ground, a little up). */
+const SHARD_DIRS = Array.from({ length: 8 }, (_, i) => {
+  const a = (i / 8) * Math.PI * 2 + 0.3;
+  return new THREE.Vector3(Math.cos(a), 0.9 + (i % 3) * 0.35, Math.sin(a));
+});
+const shockGeo = new THREE.RingGeometry(0.78, 0.92, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6);
+
+/**
+ * A Magic Stone hex: the whole column takes its controller's colour and glows softly.
+ * Captured: a column of light in the new colour rises, the Stone takes the colour with a
+ * ring shockwave. Flipped from the other Side: the old colour flickers and cracks,
+ * shatters off in shards, then the new colour surges in with a double shockwave.
+ */
 export function StoneColumn({ hex: h, height, owner }: { hex: Hex; height: number; owner: SideId | null }) {
   // sides plain, top carved with the rune
   const mats = useMemo(() => {
@@ -184,42 +187,131 @@ export function StoneColumn({ hex: h, height, owner }: { hex: Hex; height: numbe
     return [side, top, side];
   }, []);
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
+  const body = useRef<THREE.Mesh>(null);
   const light = useRef<THREE.Sprite>(null);
   const lightMat = useRef<THREE.SpriteMaterial>(null);
+  const column = useRef<THREE.Sprite>(null);
+  const columnMat = useRef<THREE.SpriteMaterial>(null);
+  const rings = [useRef<THREE.Mesh>(null), useRef<THREE.Mesh>(null)];
+  const ringMats = [useRef<THREE.MeshBasicMaterial>(null), useRef<THREE.MeshBasicMaterial>(null)];
+  const shards = useRef<THREE.Group>(null);
+  const shardMat = useRef<THREE.MeshBasicMaterial>(new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
+  useEffect(() => () => shardMat.current.dispose(), []);
+  const topY0 = height * STEP;
   useFrame(({ clock }) => {
     const pulse = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 2.2);
     let shown = owner;
     let glow = 0;
+    let col = 0; // column of light: 0..1 strength
+    let colH = 0;
+    let flicker = 0;
+    let shard = -1; // shard flight progress, or -1
+    let shardFrom: SideId | null = null;
+    const ringP = [-1, -1];
+    let newSide: SideId | null = null;
     const anim = useGame.getState().anim;
     if (anim) {
       const t = animElapsed(anim);
       for (const st of anim.steps) {
         if (st.kind !== 'capture' || !hexEq(st.hex, h) || t < st.t0) continue;
         const p = Math.min(1, (t - st.t0) / (st.t1 - st.t0));
-        // ease in to the peak, ease out after it; colour flips at the brightest moment
-        glow = p < 0.5 ? easeInOut(p / 0.5) : 1 - easeInOut((p - 0.5) / 0.5);
-        if (p >= 0.5) shown = st.side;
+        const flip = st.from !== null;
+        const peak = flip ? FLIP_PEAK : CAPTURE_PEAK;
+        newSide = st.side;
+        if (p >= peak) shown = st.side;
+        else if (flip) shown = st.from;
+        const surgeStart = flip ? 0.3 : 0;
+        // the column rises toward the peak and lingers a little after it
+        if (p >= surgeStart) {
+          const q = (p - surgeStart) / (peak - surgeStart);
+          col = p < peak ? easeInOut(Math.min(1, q)) : 1 - easeInOut((p - peak) / (1 - peak));
+          colH = easeInOut(Math.min(1, q));
+        }
+        glow = p < peak ? easeInOut(p / peak) : 1 - easeInOut((p - peak) / (1 - peak));
+        if (flip) {
+          glow *= 1.5;
+          // the old colour cracks: a nervous white flicker, faster as it nears breaking
+          if (p < 0.32) flicker = (Math.sin(p * 120 + p * p * 400) > 0.2 ? 1 : 0) * (p / 0.32);
+          if (p >= 0.3 && p < 0.75) {
+            shard = (p - 0.3) / 0.45;
+            shardFrom = st.from;
+          }
+        }
+        ringP[0] = p >= peak ? (p - peak) / (1 - peak) : -1;
+        const second = peak + 0.14;
+        ringP[1] = flip && p >= second ? (p - second) / (1 - second) : -1;
       }
     }
     const c = shown === null ? STONE_NEUTRAL : SIDE_COLORS[shown];
     for (const m of mats) {
       m.color.set(c);
+      if (flicker > 0) m.color.lerp(new THREE.Color('#ffffff'), 0.6 * flicker);
       m.emissive.set(c);
-      m.emissiveIntensity = (m === mats[1] ? 0.5 : 0.24) + 0.18 * pulse + 1.2 * glow;
+      m.emissiveIntensity = (m === mats[1] ? 0.5 : 0.24) + 0.18 * pulse + 1.2 * glow + 0.8 * flicker;
+    }
+    if (body.current) {
+      // a shudder while it cracks
+      body.current.position.x = flicker > 0 ? (Math.random() - 0.5) * 0.06 : 0;
+      body.current.position.z = flicker > 0 ? (Math.random() - 0.5) * 0.06 : 0;
     }
     if (light.current && lightMat.current) {
       light.current.visible = glow > 0.001;
-      const sc = 1 + 2.2 * glow;
+      const sc = 1 + 2.2 * Math.min(1.3, glow);
       light.current.scale.set(sc, sc * 1.5, 1);
-      lightMat.current.opacity = glow;
+      lightMat.current.opacity = Math.min(1, glow);
+    }
+    if (column.current && columnMat.current) {
+      column.current.visible = col > 0.001;
+      const tall = 0.4 + 4.2 * colH;
+      column.current.scale.set(0.9 + 0.5 * col, tall, 1);
+      column.current.position.y = topY0 + tall / 2;
+      columnMat.current.opacity = 0.85 * col;
+      if (newSide !== null) columnMat.current.color.set(SIDE_COLORS[newSide]).lerp(new THREE.Color('#ffffff'), 0.35);
+    }
+    rings.forEach((r, i) => {
+      const m = ringMats[i].current;
+      if (!r.current || !m) return;
+      const q = ringP[i];
+      r.current.visible = q >= 0 && q <= 1;
+      if (!r.current.visible) return;
+      const sc = 1 + 3.2 * easeOut(q) * (i === 1 ? 1.35 : 1);
+      r.current.scale.set(sc, 1, sc);
+      m.opacity = 0.9 * (1 - q);
+      if (newSide !== null) m.color.set(SIDE_COLORS[newSide]).lerp(new THREE.Color('#ffffff'), 0.3);
+    });
+    if (shards.current) {
+      shards.current.visible = shard >= 0;
+      if (shard >= 0) {
+        shards.current.children.forEach((o, i) => {
+          const d = SHARD_DIRS[i];
+          const k = easeOut(shard);
+          o.position.set(d.x * 1.3 * k, topY0 + 0.1 + d.y * k - 1.6 * shard * shard, d.z * 1.3 * k);
+          o.rotation.set(shard * 9 + i, shard * 7, 0);
+        });
+        shardMat.current.opacity = 1 - shard;
+        if (shardFrom !== null) shardMat.current.color.set(SIDE_COLORS[shardFrom]);
+      }
     }
   });
   return (
     <>
-      <mesh geometry={columnGeo(height)} material={mats} />
-      <sprite ref={light} visible={false} position={[0, height * STEP + 0.6, 0]} raycast={() => null} renderOrder={12}>
+      <mesh ref={body} geometry={columnGeo(height)} material={mats} />
+      <sprite ref={light} visible={false} position={[0, topY0 + 0.6, 0]} raycast={() => null} renderOrder={12}>
         <spriteMaterial ref={lightMat} map={lightTex} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} />
       </sprite>
+      <sprite ref={column} visible={false} position={[0, topY0 + 1, 0]} raycast={() => null} renderOrder={12}>
+        <spriteMaterial ref={columnMat} map={lightTex} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </sprite>
+      {rings.map((r, i) => (
+        <mesh key={i} ref={r} geometry={shockGeo} visible={false} position={[0, topY0 + 0.04, 0]} raycast={() => null} renderOrder={11}>
+          <meshBasicMaterial ref={ringMats[i]} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      <group ref={shards} visible={false}>
+        {SHARD_DIRS.map((_, i) => (
+          <mesh key={i} geometry={shardGeo} material={shardMat.current} raycast={() => null} renderOrder={11} />
+        ))}
+      </group>
     </>
   );
 }
@@ -259,15 +351,24 @@ export const LINE_COLORS = {
   move: '#fff1a0',
   attack: '#ff4a3a',
   magic: '#4aa8ff',
+  /** Heals and Empower. */
+  support: '#4ade6a',
+  /** Move Range hexes in an enemy ZOC: entering one ends the move. */
+  zoc: '#c28cff',
   source: '#ffe066',
+  /** Hexes to hit the hovered target from: Front (+0), Flank (+1), Back (+2). */
+  front: '#ffe066',
+  flank: '#ff9a2e',
+  back: '#ff3a2a',
   summon: '#ffd23f',
 } as const;
 
 const PALE_SIDE = { 0: '#b8f0bf', 1: '#f5b8b8' } as const;
 
-/** Reach colour: red for a physical Ability, blue for Magic. */
+/** Reach colour: red for an Ability aimed at enemies (physical or magical damage, a Debuff), green for a Heal or Empower. */
 function reachColor(k: ReturnType<typeof kindOf>): string {
-  return isPhysical(k.ability) ? LINE_COLORS.attack : LINE_COLORS.magic;
+  const a = k.ability;
+  return a.kind === 'heal' || a.kind === 'empower' ? LINE_COLORS.support : LINE_COLORS.attack;
 }
 
 /** How a target is marked for the active Unit's Ability. */
@@ -275,7 +376,7 @@ function markFor(k: ReturnType<typeof kindOf>): TargetMark {
   const a = k.ability;
   if (a.kind === 'heal') return 'heal';
   if (a.kind === 'empower') return 'empower';
-  return isPhysical(a) ? 'attack' : 'magic';
+  return 'attack';
 }
 
 interface OutlineLayer {
@@ -312,7 +413,6 @@ function useOutlines(): OutlineLayer[] {
     const u = activeUnit(match);
     const layers: OutlineLayer[] = [];
     if (!u || phase.kind === 'idle') return layers;
-    const kind = kindOf(u);
 
     // Toggled units: move (pale Side colour), Reach (dashed: red for a physical Ability, blue for Magic).
     for (const id of inspected) {
@@ -329,33 +429,35 @@ function useOutlines(): OutlineLayer[] {
         });
     }
 
-    if (phase.kind === 'move' && phase.selected) {
-      layers.push({ key: 'move', region: unitReach(match, u).move, style: { color: LINE_COLORS.move, width: 0.08 }, fill: { color: LINE_COLORS.move, opacity: MOVE_FILL } });
-      const q = hoverQuick({ match, phase, hoverHex, hoverUnitId });
-      if (q) {
-        const src = q.plan.sources;
-        layers.push({ key: 'src', region: toMap(src), style: { color: LINE_COLORS.source, width: 0.06 } });
+    if (phase.kind === 'turn') {
+      // where it can still move (not its own hex); hexes in an enemy ZOC in their own colour
+      const { move, zoc } = moveHighlights(match);
+      const all = toMap(move);
+      const free = new Map([...all].filter(([k]) => !zoc.has(k)));
+      const held = new Map([...all].filter(([k]) => zoc.has(k)));
+      if (all.size) layers.push({ key: 'move', region: all, style: { color: LINE_COLORS.move, width: 0.08 }, fill: { color: LINE_COLORS.move, opacity: MOVE_FILL, region: free } });
+      if (held.size) layers.push({ key: 'zoc', region: held, style: { color: LINE_COLORS.zoc, width: 0.05, opacity: 0.85 }, fill: { color: LINE_COLORS.zoc, opacity: MOVE_FILL } });
+      // what it can Act on from here: red to hurt, green to help
+      const targets = [...actTargets(match).values()];
+      const red = toMap(targets.filter((t) => t.kind === 'attack').map((t) => t.aim));
+      const green = toMap(targets.filter((t) => t.kind === 'support').map((t) => t.aim));
+      if (red.size) layers.push({ key: 'red', region: red, style: { color: LINE_COLORS.attack, width: 0.08 }, fill: { color: LINE_COLORS.attack, opacity: 0.5, flip: true } });
+      if (green.size) layers.push({ key: 'green', region: green, style: { color: LINE_COLORS.support, width: 0.08 }, fill: { color: LINE_COLORS.support, opacity: 0.5, flip: true } });
+      // hovering a target it could reach this turn: where it could Act from, by Facing Bonus
+      const t = (hoverUnitId !== null ? match.units.find((x) => x.id === hoverUnitId) ?? match.obstacles.find((o) => o.id === hoverUnitId) : undefined) ?? (hoverHex ? unitAt(match, hoverHex) ?? match.obstacles.find((o) => hexEq(o.pos, hoverHex)) : undefined);
+      const hp = t ? hoverPlan(match, t) : null;
+      if (hp) {
+        const tier = (x: { bonus: number; amount: number }) => (hp.kind === 'support' ? 'support' : x.amount < 1 || x.bonus === 0 ? 'front' : x.bonus === 1 ? 'flank' : 'back');
+        for (const name of ['front', 'flank', 'back', 'support'] as const) {
+          const hexes = hp.sources.filter((x) => tier(x) === name).map((x) => x.hex);
+          if (!hexes.length) continue;
+          const color = LINE_COLORS[name];
+          layers.push({ key: `src-${name}`, region: toMap(hexes), style: { color, width: 0.06 }, fill: { color, opacity: 0.55 } });
+        }
       }
-    } else if (phase.kind === 'target') {
-      const ab = kind.ability;
-      if (ab.kind !== 'water') {
-        // a Burst shows the area it will hit around the user
-        const burst = ab.kind === 'damage' && !!ab.burst;
-        const range = burst ? ab.radius : ab.range;
-        const min = burst ? 1 : minAimDistance(ab);
-        const hexes = hexesInRange(phase.to, range).filter((h) => hexDistance(h, phase.to) >= min && mapHexAt(match.map, h) && mapHexAt(match.map, h)!.terrain !== 'pit');
-        layers.push({ key: 'tgt', region: toMap(hexes), style: dashed(reachColor(kind), 0), fill: { color: reachColor(kind), opacity: REACH_FILL, flip: true } });
-      }
-    } else if (phase.kind === 'summonDir') {
-      const sk = kindOf(phase.summonKind);
-      const hexes: Hex[] = [];
-      for (const d of DIRS) {
-        const h = neighbor(phase.to, d);
-        const mh = mapHexAt(match.map, h);
-        const occ = unitAt(match, h);
-        if (mh && canStandOn(sk, mh, match.waterLevel) && (!occ || occ.id === u.id)) hexes.push(h);
-      }
-      layers.push({ key: 'sum', region: toMap(hexes), style: { color: LINE_COLORS.summon, width: 0.08 } });
+    } else if (phase.kind === 'summon') {
+      const hexes = validSummonDirs(match, u.id, u.pos, phase.summonKind).map((d) => neighbor(u.pos, d));
+      layers.push({ key: 'sum', region: toMap(hexes), style: { color: LINE_COLORS.summon, width: 0.08 }, fill: { color: LINE_COLORS.summon, opacity: 0.4 } });
     }
     return layers;
   }, [match, phase, hoverHex, hoverUnitId, inspected]);
@@ -528,9 +630,9 @@ function Highlights() {
   // While choosing the hex to summon onto, ring the hex the cursor direction selects.
   const active = activeUnit(match);
   let hoverHex = rawHover;
-  if (phase.kind === 'summonDir' && active) {
-    const d = summonDirToward(match, active.id, phase.to, phase.summonKind, rawHover);
-    hoverHex = d === null ? null : neighbor(phase.to, d);
+  if (phase.kind === 'summon' && active) {
+    const d = summonDirToward(match, active.id, active.pos, phase.summonKind, rawHover);
+    hoverHex = d === null ? null : neighbor(active.pos, d);
   }
   return (
     <>
@@ -564,25 +666,11 @@ function useTargetMarks(): Map<number, TargetMark> {
     const out = new Map<number, TargetMark>();
     const u = activeUnit(match);
     if (!u) return out;
-    if (phase.kind === 'move' && phase.selected) {
-      for (const t of match.units) {
-        if (t.id === u.id) continue;
-        if (planAct(match, u, t)) out.set(t.id, markFor(kindOf(u)));
-      }
-    } else if (phase.kind === 'target') {
-      const k = kindOf(u);
-      const ab = k.ability;
-      if (ab.kind === 'damage' && ab.burst) {
-        // a Burst hits everything around the user, allies too
-        const action = { unitId: u.id, to: phase.to, facing: phase.facing, command: { type: 'act' as const, target: phase.to } };
-        for (const e of previewEffects(match, action)) if (!e.obstacle) out.set(e.unitId, markFor(k));
-        return out;
-      }
-      for (const t of match.units) {
-        const command: Command = { type: 'act', target: t.pos };
-        if (validateTurn(match, { unitId: u.id, to: phase.to, facing: phase.facing, command })) continue;
-        out.set(t.id, markFor(k));
-      }
+    if (phase.kind !== 'turn') return out;
+    // a sprite outline on every Unit an Act on a red or green hex would reach
+    const mark = markFor(kindOf(u));
+    for (const t of actTargets(match).values()) {
+      for (const e of previewEffects(match, { unitId: u.id, to: u.pos, command: { type: 'act', target: t.aim } })) if (!e.obstacle && e.unitId !== u.id) out.set(e.unitId, mark);
     }
     return out;
   }, [match, phase]);
@@ -881,6 +969,12 @@ function UnitView({
             p < approachEnd ? reach * easeInOut(p / approachEnd) : p < backStart ? reach : reach * (1 - easeInOut((p - backStart) / (1 - backStart)));
           offset.addScaledVector(dir, d);
           glow = p < approachEnd ? p / approachEnd : p < backStart ? 1 : 1 - (p - backStart) / (1 - backStart);
+        } else if (st.kind === 'nudge' && st.unitId === unit.id && t >= st.t0 && t <= st.t1) {
+          // a friend walked through: slide aside, then back
+          const p = (t - st.t0) / (st.t1 - st.t0);
+          const d = 0.42 * Math.sin(Math.PI * easeInOut(p));
+          offset.x += st.side[0] * d;
+          offset.z += st.side[1] * d;
         } else if (st.kind === 'hit' && st.unitIds.includes(unit.id) && t >= st.t0 && t <= st.t1) {
           const p = (t - st.t0) / (st.t1 - st.t0);
           offset.x += Math.sin(p * Math.PI * 8) * 0.07 * (1 - p);
@@ -1020,49 +1114,20 @@ function Units() {
   const match = useGame((s) => s.match);
   const phase = useGame((s) => s.phase);
   const hoverHex = useGame((s) => s.hoverHex);
-  const hoverUnitId = useGame((s) => s.hoverUnitId);
   const inspected = useGame((s) => s.inspected);
   const anim = useGame((s) => s.anim);
   const active = activeUnit(match);
   const marks = useTargetMarks();
-  const summonDir =
-    active && phase.kind === 'summonDir' ? summonDirToward(match, active.id, phase.to, phase.summonKind, hoverHex) : null;
-  const quick = useMemo(() => hoverQuick({ match, phase, hoverHex, hoverUnitId }), [match, phase, hoverHex, hoverUnitId]);
-  // Quick-action destinations: shown as instant ghosts; the acting unit stays put.
-  const ghosts = useMemo(() => {
-    if (!active || !quick) return [];
-    return [{ key: 'A', at: quick.plan.dest, label: 'A' as const }];
-  }, [active, quick]);
-  useEffect(() => {
-    anchorSources.delete('ghost:A');
-    for (const g of ghosts) {
-      const v = worldAt(match, g.at).add(new THREE.Vector3(0, 0.25, 0));
-      anchorSources.set(`ghost:${g.label}`, () => v);
-    }
-    return () => {
-      anchorSources.delete('ghost:A');
-    };
-  }, [ghosts, match]);
-  const shownAt = active && 'to' in phase ? { to: phase.to, facing: phase.facing } : null;
-  const previewPath = useMemo(() => {
-    if (!active || !shownAt || hexEq(active.pos, shownAt.to)) return undefined;
-    return pathTo(reachable(match, active), shownAt.to);
-  }, [match, active, shownAt?.to.q, shownAt?.to.r]); // eslint-disable-line react-hooks/exhaustive-deps
+  const summonDir = active && phase.kind === 'summon' ? summonDirToward(match, active.id, active.pos, phase.summonKind, hoverHex) : null;
   return (
     <>
       {match.units.map((u) => {
         let pos = u.pos;
         let facing: number = u.facing;
-        let path: Hex[] | undefined;
         if (anim && u.id === anim.actorId) {
           pos = anim.to;
           facing = anim.facing;
-        } else if (active && u.id === active.id && shownAt) {
-          pos = shownAt.to;
-          facing = shownAt.facing;
-          path = previewPath;
-          if (phase.kind === 'summonDir' && summonDir !== null) facing = summonDir;
-        }
+        } else if (active && u.id === active.id && phase.kind === 'summon' && summonDir !== null) facing = summonDir;
         return (
           <UnitView
             key={u.id}
@@ -1070,37 +1135,64 @@ function Units() {
             displayPos={pos}
             facing={facing}
             isActive={active?.id === u.id}
-            previewPath={path}
             inspected={inspected.includes(u.id)}
             mark={marks.get(u.id)}
-            clickThrough={phase.kind === 'summonDir'}
-            showFacing={!anim && active?.id === u.id && phase.kind === 'menu'}
+            clickThrough={phase.kind === 'summon'}
+            showFacing={!anim && active?.id === u.id && phase.kind === 'turn'}
           />
         );
       })}
-      {active && phase.kind === 'summonDir' && summonDir !== null && (
+      {active && !anim && phase.kind === 'turn' && <FacingPicker unit={active} />}
+      {active && phase.kind === 'summon' && summonDir !== null && (
         <UnitView
           key={`summonGhost${summonDir}`}
-          unit={{ id: -1, kind: phase.summonKind, side: active.side, pos: neighbor(phase.to, summonDir), facing: summonDir, hp: 10, av: 0, stranded: false }}
-          displayPos={neighbor(phase.to, summonDir)}
+          unit={{ id: -1, kind: phase.summonKind, side: active.side, pos: neighbor(active.pos, summonDir), facing: summonDir, hp: 10, av: 0, stranded: false }}
+          displayPos={neighbor(active.pos, summonDir)}
           facing={summonDir}
           isActive={false}
           ghost
         />
       )}
-      {active &&
-        quick &&
-        ghosts.map((g) => (
-          <UnitView
-            key={`ghost${g.key}${hexKey(g.at)}`}
-            unit={active}
-            displayPos={g.at}
-            facing={facingTowardTarget(g.at, quick.target.pos, active.facing)}
-            isActive={false}
-            ghost
-          />
-        ))}
     </>
+  );
+}
+
+const pickGeo = new THREE.CircleGeometry(0.2, 3).rotateX(-Math.PI / 2);
+
+/**
+ * Six small arrows around the active Unit: click one to face that way before End Turn
+ * (free; Q / E turn it a step). The one it faces now is bright.
+ */
+function FacingPicker({ unit }: { unit: Unit }) {
+  const match = useGame((s) => s.match);
+  const setFacing = useGame((s) => s.setFacing);
+  const [x, z] = hexToWorld(unit.pos);
+  const y = topY(match, unit.pos) + 0.05;
+  return (
+    <group position={[x, y, z]}>
+      {DIRS.map((d) => {
+        const a = dirAngle(d);
+        const r = 0.78;
+        const on = d === unit.facing;
+        return (
+          <mesh
+            key={d}
+            geometry={pickGeo}
+            position={[Math.sin(a) * r, 0.02, Math.cos(a) * r]}
+            rotation={[0, a + Math.PI / 2, 0]}
+            renderOrder={8}
+            onClick={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              setFacing(d);
+            }}
+            onPointerMove={(e) => e.stopPropagation()}
+          >
+            <meshBasicMaterial color={on ? SIDE_COLORS[unit.side] : '#ffffff'} transparent opacity={on ? 0.95 : 0.35} depthWrite={false} side={THREE.DoubleSide} />
+          </mesh>
+        );
+      })}
+    </group>
   );
 }
 
@@ -1269,17 +1361,6 @@ function Projectiles() {
 // ---------- projection of overlay anchors ----------
 
 function Projector() {
-  const match = useGame((s) => s.match);
-  const phase = useGame((s) => s.phase);
-  useEffect(() => {
-    if (!('to' in phase)) return;
-    const [x, z] = hexToWorld(phase.to);
-    const y = topY(match, phase.to) + 0.8;
-    anchorSources.set('menu', () => new THREE.Vector3(x, y, z));
-    return () => {
-      anchorSources.delete('menu');
-    };
-  }, [match, phase]);
   const v = useMemo(() => new THREE.Vector3(), []);
   useFrame(({ camera, size }) => {
     for (const [id, src] of anchorSources) {

@@ -1,7 +1,6 @@
-import { withAbility } from './testing/spells';
-import { onTestFinished, describe, expect, it, beforeEach, vi } from 'vitest';
-import { closestFacing, useGame } from './store';
-import { activeUnit, generateRandomMap, getUnit, hex, mapHexAt, planAct } from './rules';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
+import { actTargets, closestFacing, hoverPlan, moveHighlights, summonOptions, useGame, validSummonDirs } from './store';
+import { activeUnit, generateRandomMap, getUnit, hex, hexEq, hexKey, neighbor } from './rules';
 
 /** A fixed random map, so these tests see the same board every run. */
 const TEST_MAP = generateRandomMap(20261127);
@@ -18,117 +17,126 @@ describe('closestFacing', () => {
   });
 });
 
-describe('facing is set while the command menu is open', () => {
+const RESET = { animate: false, aiThink: 0 as const, setup: { mapId: 'random', masters: ['regent', 'regent'] as [string, string], loadouts: ['random', 'random'] as [string, string], ai: [false, true] as [boolean, boolean] } };
+
+/** Put the first enemy at an offset from the active Unit (facing NE). */
+const placeFoe = (dq: number, dr: number) => {
+  const m = useGame.getState().match;
+  const me = activeUnit(m)!;
+  const foe = m.units.find((x) => x.side !== me.side)!;
+  const units = m.units.map((x) => (x.id === foe.id ? { ...x, pos: hex(me.pos.q + dq, me.pos.r + dr), facing: 1 as const } : x));
+  const match = { ...m, units };
+  useGame.setState({ match, turnBase: match, commitBase: match });
+  return { me, foe: getUnit(useGame.getState().match, foe.id) };
+};
+
+describe('End Turn and Facing', () => {
   beforeEach(() => {
-    useGame.setState({ animate: false, setup: { mapId: 'random', masters: ['regent', 'regent'], loadouts: ['random', 'random'], ai: [false, true] } });
+    useGame.setState(RESET);
     newTestMatch();
   });
 
-  it('left-click on the map sets facing; Wait commits immediately with it', () => {
-    const s = useGame.getState();
-    const u = activeUnit(s.match)!;
-    s.clickHex(u.pos); // stay → menu
-    expect(useGame.getState().phase.kind).toBe('menu');
-    useGame.getState().clickHex(hex(u.pos.q - 3, u.pos.r)); // to the W
-    const p = useGame.getState().phase;
-    expect(p.kind === 'menu' && p.facing).toBe(3);
-    useGame.getState().choose('wait');
+  it('the Facing is chosen freely before End Turn, which ends the turn with it', () => {
+    const u = activeUnit(useGame.getState().match)!;
+    useGame.getState().setFacing(3);
+    expect(getUnit(useGame.getState().match, u.id).facing).toBe(3);
+    useGame.getState().rotateFacing(1);
+    expect(getUnit(useGame.getState().match, u.id).facing).toBe(4);
+    useGame.getState().endTurn();
     const after = useGame.getState();
-    expect(getUnit(after.match, u.id).facing).toBe(3);
+    expect(getUnit(after.match, u.id).facing).toBe(4);
     expect(after.match.activeUnitId).not.toBe(u.id);
+    expect(after.recording!.actions).toEqual([{ unitId: u.id, steps: [], facing: 4 }]);
   });
 
-  it('acting via the menu turns the unit toward its target', () => {
-    const s = useGame.getState();
-    const m = s.match;
-    const me = activeUnit(m)!;
-    const foe = m.units.find((x) => x.side !== me.side)!;
-    const units = m.units.map((x) => (x.id === foe.id ? { ...x, pos: hex(me.pos.q + 1, me.pos.r - 1) } : x));
-    useGame.setState({ match: { ...m, units } });
-    useGame.getState().clickHex(me.pos);
-    useGame.getState().clickHex(hex(me.pos.q - 2, me.pos.r)); // face W, away from foe
-    useGame.getState().choose('act');
-    useGame.getState().clickHex(hex(me.pos.q + 1, me.pos.r - 1));
+  it('a red hex Acts on the target from where the Unit stands, turning it to the target; the turn goes on', () => {
+    const { me, foe } = placeFoe(1, -1);
+    useGame.getState().setFacing(3); // face W, away from the foe
+    expect(actTargets(useGame.getState().match).get(hexKey(foe.pos))?.kind).toBe('attack');
+    useGame.getState().clickHex(foe.pos);
     const after = useGame.getState();
     expect(getUnit(after.match, me.id).facing).toBe(1); // NE, toward the foe
-    expect(after.match.activeUnitId).not.toBe(me.id);
+    expect(getUnit(after.match, foe.id).hp).toBeLessThan(foe.hp);
+    expect(after.match.activeUnitId).toBe(me.id);
+    // acted: no more red hexes
+    expect(actTargets(after.match).size).toBe(0);
   });
 });
 
-describe('selection, quick actions and range toggles', () => {
+describe('moving, acting and moving again', () => {
   beforeEach(() => {
-    useGame.setState({ animate: false, setup: { mapId: 'random', masters: ['regent', 'regent'], loadouts: ['random', 'random'], ai: [false, true] } });
+    useGame.setState(RESET);
     newTestMatch();
   });
 
-  const placeFoe = (dq: number, dr: number) => {
-    const m = useGame.getState().match;
-    const me = activeUnit(m)!;
-    const foe = m.units.find((x) => x.side !== me.side)!;
-    const units = m.units.map((x) => (x.id === foe.id ? { ...x, pos: hex(me.pos.q + dq, me.pos.r + dr), facing: 1 as const } : x));
-    useGame.setState({ match: { ...m, units } });
-    return { me, foe: getUnit(useGame.getState().match, foe.id) };
-  };
-
-  it('left-clicking a unit in Reach moves to the chosen hex and Acts on it, for free', () => {
-    // the Regent with Bolt (magic, range 3, Direct) instead of its Strike
-    onTestFinished(withAbility(['regent'], 'bolt'));
-    let found: ReturnType<typeof placeFoe> | null = null;
-    for (const [dq, dr] of [[0, -6], [1, -6], [2, -6], [0, -5], [3, -6], [-1, -5], [2, -7]]) {
-      const me0 = activeUnit(useGame.getState().match)!;
-      if (!mapHexAt(useGame.getState().match.map, hex(me0.pos.q + dq, me0.pos.r + dr))) continue;
-      const c = placeFoe(dq, dr);
-      if (planAct(useGame.getState().match, c.me, c.foe)) {
-        found = c;
-        break;
-      }
-    }
-    expect(found).not.toBeNull();
-    const { me, foe } = found!;
-    const plan = planAct(useGame.getState().match, me, foe)!;
-    const mana = useGame.getState().match.sides[me.side].mana;
+  it('moves with part of its Move Points, Acts, then moves again; a Master can also Summon on the same turn', () => {
+    const { me, foe } = placeFoe(1, -1);
+    // Act first, then move away
     useGame.getState().clickHex(foe.pos);
-    const after = useGame.getState().match;
-    expect(after.activeUnitId).not.toBe(me.id);
-    expect(getUnit(after, me.id).pos).toEqual(plan.dest);
-    // Abilities cost no Mana
-    expect(after.sides[me.side].mana).toBe(mana);
+    const range = moveHighlights(useGame.getState().match).move;
+    expect(range.length).toBeGreaterThan(0);
+    const away = range.find((h) => !useGame.getState().match.units.some((u) => hexEq(u.pos, h)))!;
+    useGame.getState().clickHex(away);
+    let s = useGame.getState();
+    expect(getUnit(s.match, me.id).pos).toEqual(away);
+    // a Summon too
+    const kind = summonOptions(s.match).find((o) => o.ok)?.kind.id;
+    expect(kind).toBeDefined();
+    useGame.getState().pickSummon(kind!);
+    expect(useGame.getState().phase).toEqual({ kind: 'summon', summonKind: kind });
+    const dir = validSummonDirs(useGame.getState().match, me.id, away, kind!)[0];
+    useGame.getState().clickHex(neighbor(away, dir));
+    s = useGame.getState();
+    expect(s.match.units.some((u) => u.kind === kind && u.side === me.side)).toBe(true);
+    useGame.getState().endTurn();
+    s = useGame.getState();
+    const turn = s.recording!.actions[0];
+    expect(turn.steps.map((x) => x.type)).toEqual(['act', 'move', 'summon']);
+    // moved, acted and summoned: Base Delay × 2.5
+    expect(getUnit(s.match, me.id).av + s.match.clock - s.recording!.initial.clock).toBeGreaterThan(0);
   });
 
-  it('deselects on an out-of-range click or right-click, and reselects on any click', () => {
-    useGame.getState().clickHex(hex(50, 50));
-    expect(useGame.getState().phase).toEqual({ kind: 'move', selected: false });
-    useGame.getState().clickHex(hex(50, 50));
-    expect(useGame.getState().phase).toEqual({ kind: 'move', selected: true });
-    useGame.getState().setHoverHex(hex(50, 50));
-    useGame.getState().rightClick();
-    expect(useGame.getState().phase).toEqual({ kind: 'move', selected: false });
-    useGame.getState().rightClick();
-    expect(useGame.getState().phase).toEqual({ kind: 'move', selected: true });
+  it('undoes moves back to the last Act or Summon, one at a time', () => {
+    const me = activeUnit(useGame.getState().match)!;
+    const start = me.pos;
+    const first = moveHighlights(useGame.getState().match).move[0];
+    useGame.getState().clickHex(first);
+    expect(getUnit(useGame.getState().match, me.id).pos).toEqual(first);
+    useGame.getState().undo();
+    expect(getUnit(useGame.getState().match, me.id).pos).toEqual(start);
+    expect(useGame.getState().turnSteps).toEqual([]);
+  });
+
+  it('hovering a target it could reach this turn lists where it could hit from, with the range of results', () => {
+    const { foe } = placeFoe(2, -3);
+    const plan = hoverPlan(useGame.getState().match, foe);
+    expect(plan).not.toBeNull();
+    expect(plan!.sources.length).toBeGreaterThan(1);
+    expect(plan!.min).toBeLessThanOrEqual(plan!.max);
+    for (const x of plan!.sources) expect([0, 1, 2]).toContain(x.bonus);
   });
 
   it('right-click toggles another unit’s ranges (one at a time: a second switches to it) and clears when the turn ends', () => {
     const m = useGame.getState().match;
     const me = activeUnit(m)!;
     const extra = [201, 202, 203].map((id, i) => ({ ...me, id, kind: 'imp', side: 1 as const, pos: hex(i, 0), av: 500 }));
-    useGame.setState({ match: { ...m, units: [...m.units, ...extra] } });
+    const match = { ...m, units: [...m.units, ...extra] };
+    useGame.setState({ match, turnBase: match, commitBase: match });
     const foe = m.units.find((x) => x.side !== me.side)!;
     for (const id of [foe.id, 201, 202, 203]) {
       useGame.getState().setHoverUnit(id);
       useGame.getState().rightClick();
     }
     expect(useGame.getState().inspected).toEqual([203]);
-    // right-clicking it again turns it off; another one switches to that
     useGame.getState().setHoverUnit(203);
     useGame.getState().rightClick();
     expect(useGame.getState().inspected).toEqual([]);
     useGame.getState().setHoverUnit(202);
     useGame.getState().rightClick();
     expect(useGame.getState().inspected).toEqual([202]);
-    expect(useGame.getState().phase).toEqual({ kind: 'move', selected: true });
+    expect(useGame.getState().phase).toEqual({ kind: 'turn' });
     useGame.getState().setHoverUnit(null);
-    useGame.getState().clickHex(me.pos);
-    useGame.getState().choose('wait');
+    useGame.getState().endTurn();
     expect(useGame.getState().inspected).toEqual([]);
   });
 });
@@ -136,7 +144,7 @@ describe('selection, quick actions and range toggles', () => {
 describe('choosing a summon hex', () => {
   it('selects the valid adjacent hex closest in angle to the cursor, even through crowded hexes', async () => {
     const { summonDirToward, validSummonDirs } = await import('./store');
-    useGame.setState({ animate: false, setup: { mapId: 'random', masters: ['regent', 'regent'], loadouts: ['random', 'random'], ai: [false, true] } });
+    useGame.setState(RESET);
     newTestMatch();
     const m = useGame.getState().match;
     const me = activeUnit(m)!;
@@ -153,22 +161,17 @@ describe('choosing a summon hex', () => {
   });
 });
 
-describe('quick action animation', () => {
-  it('slides the unit from its own hex (the move is animated, not skipped)', () => {
-    useGame.setState({ animate: true });
+describe('move animation', () => {
+  it('slides the unit along its path from its own hex', () => {
+    useGame.setState({ ...RESET, animate: true });
     newTestMatch();
-    const m = useGame.getState().match;
-    const me = activeUnit(m)!;
-    const foe = m.units.find((x) => x.side !== me.side)!;
-    const units = m.units.map((x) => (x.id === foe.id ? { ...x, pos: hex(me.pos.q + 2, me.pos.r - 3), facing: 1 as const } : x));
-    useGame.setState({ match: { ...m, units } });
-    const q = planAct(useGame.getState().match, me, getUnit(useGame.getState().match, foe.id));
-    useGame.getState().clickHex(hex(me.pos.q + 2, me.pos.r - 3));
+    const me = activeUnit(useGame.getState().match)!;
+    const to = moveHighlights(useGame.getState().match).move[0];
+    useGame.getState().clickHex(to);
     const anim = useGame.getState().anim;
     expect(anim).not.toBeNull();
     const mv = anim!.steps.find((s) => s.kind === 'move');
     expect(mv && mv.kind === 'move' && mv.path[0]).toEqual(me.pos);
-    expect(q).not.toBeNull();
     useGame.setState({ animate: false, anim: null });
   });
 });
@@ -177,7 +180,7 @@ describe('handing a Side to a person', () => {
   it('keeps an AI box unticked during a turn animation instead of re-ticking it', () => {
     vi.useFakeTimers();
     try {
-      useGame.setState({ animate: true, anim: null, aiThinking: false });
+      useGame.setState({ animate: true, anim: null, aiThinking: false, aiThink: 0 });
       useGame.getState().startFromSetup({ mapId: 'random', masters: ['regent', 'regent'], loadouts: ['random', 'random'], ai: [true, true] });
       for (let i = 0; i < 40 && !useGame.getState().anim; i++) {
         useGame.getState().tickAi();
@@ -190,7 +193,7 @@ describe('handing a Side to a person', () => {
       const s = useGame.getState();
       expect(s.anim).toBeNull();
       expect(s.match.sides.map((x) => x.ai)).toEqual([false, false]);
-      expect(s.phase.kind).toBe('move');
+      expect(s.phase.kind).toBe('turn');
     } finally {
       useGame.setState({ animate: false, anim: null });
       vi.useRealTimers();
@@ -200,7 +203,7 @@ describe('handing a Side to a person', () => {
 
 describe('Rematch and New Random', () => {
   it('Rematch replays the same map, Masters, Loadouts, Signatures and AI Sides, even where the setup said random', () => {
-    useGame.setState({ animate: false, setup: { mapId: 'random', masters: ['random', 'random'], loadouts: ['random', 'random'], ai: [false, true] } });
+    useGame.setState({ animate: false, aiThink: 0, setup: { mapId: 'random', masters: ['random', 'random'], loadouts: ['random', 'random'], ai: [false, true] } });
     useGame.getState().newRandom();
     const before = useGame.getState().match;
     const masters = (m: typeof before) => [0, 1].map((s) => m.units.find((u) => u.side === s && u.id <= 2)?.kind);

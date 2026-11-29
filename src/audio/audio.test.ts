@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TRACKS, composeTrack, degreeMidi, pickNextTrack, trackScore, clashes } from './tracks';
 import { turnCues, battleTension } from './cues';
-import { createMatch, activeUnit, applyTurn, type TurnAction } from '../rules';
-import { planTurnAnim } from '../anim';
+import { createMatch, activeUnit, applyStep } from '../rules';
+import { planStepAnim } from '../anim';
 import { generateRandomMap as makeTestMap } from '../rules';
 
 /** A fixed random map (the same every run): Scaffold Ford is gone. */
@@ -79,10 +79,9 @@ describe('turn sound cues', () => {
     const m = createMatch(TEST_MAP, { ai: [false, true], seed: 1 });
     const u = activeUnit(m)!;
     const to = { q: u.pos.q, r: u.pos.r - 2 };
-    const action: TurnAction = { unitId: u.id, to, facing: u.facing, command: { type: 'wait' } };
-    const { events } = applyTurn(m, action);
-    const anim = planTurnAnim(m, action, 0, false);
-    const cues = turnCues(m, action, anim, events, 0);
+    const { events } = applyStep(m, { type: 'move', to });
+    const anim = planStepAnim(m, { type: 'move', to }, 0);
+    const cues = turnCues(m, { unitId: u.id, command: { type: 'wait' } }, anim, events, 0);
     const steps = cues.filter((c) => c.sfx.name === 'step');
     expect(steps.length).toBeGreaterThanOrEqual(2);
     expect(cues.every((c) => c.at >= 0 && c.at <= anim.duration + 1000)).toBe(true);

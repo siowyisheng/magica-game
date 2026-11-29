@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { type HpBarsMode, useGame } from '../store';
+import { type AiThink, type HpBarsMode, useGame } from '../store';
 import { useOnline } from '../online/session';
 import { useAudio } from '../audio';
 import { listMaps } from '../maps/library';
@@ -162,6 +162,8 @@ function Settings() {
   const setShowPlans = useGame((s) => s.setShowPlans);
   const setHpBars = useGame((s) => s.setHpBars);
   const setAi = useGame((s) => s.setAi);
+  const aiThink = useGame((s) => s.aiThink);
+  const setAiThink = useGame((s) => s.setAiThink);
   const watching = useGame((s) => s.replay !== null);
   const online = useOnline((s) => s.stage !== null);
   return (
@@ -169,6 +171,14 @@ function Settings() {
       <div className="title">Settings</div>
       <label title="Show what each AI Side is trying to do: its Posture, Front, summon Needs and Reserve">
         <input type="checkbox" checked={showPlans} onChange={(e) => setShowPlans(e.target.checked)} /> Show AI plans
+      </label>
+      <label title="How long the AI pauses before each move and Command">
+        AI thinking time{' '}
+        <select value={aiThink} onChange={(e) => setAiThink(Number(e.target.value) as AiThink)}>
+          <option value={0}>Off</option>
+          <option value={2000}>2 s</option>
+          <option value={4000}>4 s</option>
+        </select>
       </label>
       <label>
         Floating HP bars{' '}
@@ -189,7 +199,7 @@ function Settings() {
         </>
       )}
       <SoundOptions />
-      <div className="muted small">Wheel: zoom · Right-drag: pan · Right-click: back / cancel move</div>
+      <div className="muted small">Wheel: zoom · Right-drag: pan · Right-click: undo a move · Space: End Turn · Q / E: turn · P: Pause</div>
     </div>
   );
 }

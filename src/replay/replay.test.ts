@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { activeUnit, getLocalBalance, kindOf, setLocalBalance, type MatchState } from '../rules';
+import { getLocalBalance, kindOf, setLocalBalance, type MatchState } from '../rules';
 
 // in-memory localStorage for node
 const mem = new Map<string, string>();
@@ -16,7 +16,7 @@ const SETUP = { mapId: 'random', test: true, masters: ['regent', 'regent'] as [s
 
 /** Play `n` AI turns of a fresh AI vs AI match (no animation). */
 function playAi(n: number) {
-  useGame.setState({ animate: false, anim: null, aiThinking: false });
+  useGame.setState({ animate: false, anim: null, aiThinking: false, aiThink: 0 });
   useGame.getState().startFromSetup({ ...SETUP, ai: [true, true] });
   for (let i = 0; i < n && useGame.getState().match.winner === null; i++) {
     useGame.getState().tickAi();
@@ -121,29 +121,24 @@ describe('Replays', () => {
     expect(s.replay).toBeNull();
     expect(sameBoard(s.match, pos)).toBe(true);
     expect(s.match.sides.map((x) => x.ai)).toEqual([false, false]);
-    expect(s.phase.kind).toBe('move');
+    expect(s.phase.kind).toBe('turn');
     expect(s.recording!.id).not.toBe(id);
     expect(lib.loadReplay(id)!.actions.length).toBe(8); // the Replay itself is unchanged
     // the new match records from the takeover position
-    const u = activeUnit(s.match)!;
-    s.clickHex(u.pos);
-    useGame.getState().choose('wait');
+    useGame.getState().endTurn();
     const rec = useGame.getState().recording!;
     expect(rec.actions.length).toBe(1);
     expect(sameBoard(rec.initial, pos)).toBe(true);
   });
 
   it('Pause stops AI turns and Commands until resumed', () => {
-    useGame.setState({ animate: false, anim: null, aiThinking: false });
+    useGame.setState({ animate: false, anim: null, aiThinking: false, aiThink: 0 });
     useGame.getState().startFromSetup({ ...SETUP, ai: [false, true] });
-    const u = activeUnit(useGame.getState().match)!;
     useGame.getState().togglePause();
-    useGame.getState().clickHex(u.pos);
-    useGame.getState().choose('wait');
+    useGame.getState().endTurn();
     expect(useGame.getState().recording!.actions.length).toBe(0);
     useGame.getState().togglePause();
-    useGame.getState().clickHex(u.pos);
-    useGame.getState().choose('wait');
+    useGame.getState().endTurn();
     expect(useGame.getState().recording!.actions.length).toBe(1);
     // now the AI's turn: paused, it waits
     useGame.getState().togglePause();
@@ -183,8 +178,8 @@ describe('Replay storage', () => {
     expect(imported.saved).toBe(true);
     expect(lib.listReplays()[0].name).toBe('Close one');
     expect(() => lib.importReplayJson('{"format":"other"}')).toThrow();
-    // recorded before one Ability per Unit: Attack / Magic Commands can't be watched
-    const old = { ...r, actions: [{ unitId: 1, to: { q: 0, r: 0 }, facing: 0, command: { type: 'attack', target: { q: 1, r: 0 } } }] };
+    // recorded before Turns of several steps: one move and one Command per turn can't be watched
+    const old = { ...r, actions: [{ unitId: 1, to: { q: 0, r: 0 }, facing: 0, command: { type: 'wait' } }] };
     expect(() => lib.importReplayJson(JSON.stringify({ format: 'magica-replay', version: 1, replay: old }))).toThrow(/older rules/);
     expect(lib.replayProblem(old as never)).toMatch(/older rules/);
   });

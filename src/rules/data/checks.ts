@@ -11,8 +11,8 @@ export function kindWarnings(k: UnitKind, roster: readonly UnitKind[]): string[]
   if (!k.name.trim()) w.push('needs a name');
   else if (k.name.length > maxName) w.push(`name is longer than ${maxName} letters`);
   for (const [stat, v] of Object.entries(k.stats)) {
-    // DEF, MDF and SPD may be 0; so may a Familiar's ATK or MP (it uses only one; a Master's MP sets its Mana Income)
-    const min = stat === 'def' || stat === 'mdf' || stat === 'spd' || ((stat === 'mp' || stat === 'atk') && !k.isMaster) ? 0 : 1;
+    // DEF, MDF and SPD may be 0; so may ATK or MP (a Unit uses only one); a Master's MANA sets its Mana Income
+    const min = stat === 'def' || stat === 'mdf' || stat === 'spd' || stat === 'mp' || stat === 'atk' ? 0 : 1;
     if (!Number.isInteger(v) || v < min) w.push(`${stat.toUpperCase()} should be a whole number of at least ${min}`);
     else if (v > 30) w.push(`${stat.toUpperCase()} above 30 is far outside the usual range`);
   }

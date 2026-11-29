@@ -25,7 +25,7 @@ export type Sfx =
   | { name: 'death' }
   | { name: 'summonCharge' }
   | { name: 'summonAppear'; element: Element | null }
-  | { name: 'capture'; mine: boolean }
+  | { name: 'capture'; mine: boolean; flip?: boolean }
   | { name: 'water'; rise: boolean }
   | { name: 'hour' }
   | { name: 'yourTurn' }
@@ -165,13 +165,25 @@ export function playSfx(ctx: Ctx, out: AudioNode, s: Sfx, t: number): void {
       tone(ctx, out, { freq: midiToHz(root - 12), type: 'sine', t, dur: 0.5, gain: 0.08, attack: 0.05, release: 0.6 });
       return;
     }
-    case 'capture':
-      // a bell chord, major for the player's side, minor for the opponent
-      for (const [i, m] of (s.mine ? [72, 76, 79, 84] : [72, 75, 79, 84]).entries()) {
-        tone(ctx, out, { freq: midiToHz(m), type: 'sine', t: t + i * 0.03, dur: 0.05, gain: 0.08, release: 1.2 });
-        tone(ctx, out, { freq: midiToHz(m) * 2.76, type: 'sine', t: t + i * 0.03, dur: 0.02, gain: 0.02, release: 0.5 });
-      }
+    case 'capture': {
+      // a bell chord, major for the player's side, minor for the opponent; a flip shatters
+      // the old colour first (a glassy crack), then rings twice, the second chord an octave up
+      const chord = s.mine ? [72, 76, 79, 84] : [72, 75, 79, 84];
+      const bell = (at: number, shift: number, gain: number) => {
+        for (const [i, m] of chord.entries()) {
+          tone(ctx, out, { freq: midiToHz(m + shift), type: 'sine', t: at + i * 0.03, dur: 0.05, gain, release: 1.2 });
+          tone(ctx, out, { freq: midiToHz(m + shift) * 2.76, type: 'sine', t: at + i * 0.03, dur: 0.02, gain: gain / 4, release: 0.5 });
+        }
+      };
+      if (s.flip) {
+        noise(ctx, out, { t: t - 0.25, dur: 0.18, gain: 0.07, filter: 'highpass', freq: 3000, release: 0.12 });
+        tone(ctx, out, { freq: 1900, freqEnd: 600, type: 'triangle', t: t - 0.25, dur: 0.12, gain: 0.04, release: 0.1 });
+        bell(t, 0, 0.08);
+        bell(t + 0.22, 12, 0.06);
+      } else bell(t, 0, 0.08);
+      tone(ctx, out, { freq: midiToHz(48), type: 'sine', t, dur: 0.1, gain: 0.07, attack: 0.02, release: 0.8 });
       return;
+    }
     case 'water':
       noise(ctx, out, { t, dur: 1.0, gain: 0.08, filter: 'lowpass', freq: s.rise ? 300 : 1500, freqEnd: s.rise ? 1500 : 300, attack: 0.3, release: 0.4 });
       tone(ctx, out, { freq: s.rise ? 110 : 220, freqEnd: s.rise ? 220 : 110, type: 'sine', t, dur: 1.0, gain: 0.08, attack: 0.2, release: 0.3 });

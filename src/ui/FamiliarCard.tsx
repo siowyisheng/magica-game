@@ -57,7 +57,7 @@ export function FamiliarCard() {
   const phase = useGame((s) => s.phase);
   const active = match.units.find((u) => u.id === match.activeUnitId);
   const ref = useRef<HTMLDivElement>(null);
-  const placing = phase.kind === 'summonDir' && !!active;
+  const placing = phase.kind === 'summon' && !!active;
   useEffect(() => {
     if (!placing || !active) return;
     let raf = 0;
@@ -71,7 +71,7 @@ export function FamiliarCard() {
     loop();
     return () => cancelAnimationFrame(raf);
   }, [placing, active?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (phase.kind !== 'summonDir' || !active) return null;
+  if (phase.kind !== 'summon' || !active) return null;
   return (
     <div className="placing-card" ref={ref}>
       <FamiliarDetail kindId={phase.summonKind} side={active.side} signature={isSignature(match, active.side, phase.summonKind)} />

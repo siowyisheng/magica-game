@@ -82,10 +82,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .av-fill { position: absolute; left: 0; top: 0; bottom: 0; background: #e0c040; }
 .av-over { position: absolute; left: 0; top: 0; bottom: 0; background: #ff6b2b; }
 
-/* command menu */
-.command-menu { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
-.command-menu .cost { float: right; color: #a7c7ff; margin-left: 10px; }
-.command-menu .hint { font-size: 10px; color: var(--muted); margin-top: 2px; }
 /* summon picker: 4 element columns × 7, compact tiles, detail card beside it */
 .summon-panel { display: flex; }
 /* one row per element, cheapest on the left */
@@ -427,9 +423,10 @@ button:disabled { opacity: 0.4; cursor: default; }
 .hud-bar {
   position: relative; height: 18px; background: #0a0b12; border: 1px solid #000;
   box-shadow: inset 0 0 0 1px #000, 0 2px 0 #0009; overflow: visible; pointer-events: auto;
-  transform: skewX(-14deg);
+  transform: skewX(14deg);
 }
-.hud-side.s1 .hud-bar { transform: skewX(14deg); }
+/* the bars slant outwards, away from the clock */
+.hud-side.s1 .hud-bar { transform: skewX(-14deg); }
 .hud-bar .hud-fill { position: absolute; top: 0; bottom: 0; width: calc(var(--f) * 100%); transition: width 0.35s ease-out, background-color 0.3s; }
 .hud-side.s0 .hud-fill, .hud-side.s0 .hud-chunk { right: 0; }
 .hud-side.s1 .hud-fill, .hud-side.s1 .hud-chunk { left: 0; }
@@ -440,9 +437,13 @@ button:disabled { opacity: 0.4; cursor: default; }
 .hud-side.s0 .hud-mark { right: calc(var(--at) * 100%); margin-right: -1px; }
 .hud-side.s1 .hud-mark { left: calc(var(--at) * 100%); margin-left: -1px; }
 .hud-bar.income .hud-mark { width: 1px; background: #10121a; }
+/* a Master's HP bar: a subtle coloured marker every 5 HP */
+.hud-mark.five { width: 2px; background: #ffe58a; opacity: 0.55; box-shadow: 0 0 2px #0008; }
 .hud-bar.mana .hud-fill { background: linear-gradient(180deg, #c8e4ff, #4a8cff 45%, #2348b8); }
 /* the joined pair is as tall as the Mana bar (18px) */
 .hud-bar.income, .hud-bar.upkeep { height: 9px; }
+/* without Upkeep, the Income bar takes the pair's whole height */
+.hud-econ.no-upkeep .hud-bar.income { height: 18px; }
 .hud-econ { position: relative; display: flex; flex-direction: column; pointer-events: auto; }
 .hud-econ .hud-bar.upkeep { border-top: none; }
 .hud-num.econ { line-height: 18px; } /* same look as the HP and Mana numbers, centred on the joined pair */
@@ -487,14 +488,27 @@ button:disabled { opacity: 0.4; cursor: default; }
 .hud-chunk.hp { background: linear-gradient(180deg, #fff, #ff5a4a); box-shadow: 0 0 8px #ff4a3a; }
 .hud-chunk.mana { background: linear-gradient(180deg, #ffffff, #a8d4ff); box-shadow: 0 0 8px #8ac8ff; }
 @keyframes chunk-drain { to { width: 0; opacity: 0.4; } }
+/* Income changes: a Stone taken glows gold, a Stone lost flashes violet and drains */
+.hud-chunk.gain {
+  background: linear-gradient(180deg, #fffbe0, #ffd23f 55%, #ff9f1a); box-shadow: 0 0 10px #ffd23f, 0 0 3px #fff;
+  animation-name: income-gain; animation-timing-function: ease-out; animation-fill-mode: forwards; z-index: 1;
+}
+.hud-chunk.loss {
+  background: linear-gradient(180deg, #f0d8ff, #a05cff 55%, #5a1fb0); box-shadow: 0 0 10px #a05cff;
+  animation-name: income-loss; animation-timing-function: ease-in; animation-fill-mode: forwards; z-index: 1;
+}
+@keyframes income-gain { 0% { opacity: 0; filter: brightness(2.4); } 12% { opacity: 1; } 30% { filter: brightness(1.6); } 55% { filter: brightness(1.1); opacity: 1; } 100% { opacity: 0; } }
+@keyframes income-loss { 0% { opacity: 1; filter: brightness(1.8); } 40% { opacity: 1; width: calc((var(--from) - var(--to)) * 100%); } 100% { width: 0; opacity: 0.2; } }
+.hud-loss.gain { color: #ffe066; -webkit-text-stroke: 4px #2a1600; font-size: 15px; }
+.hud-loss.loss { color: #c89cff; -webkit-text-stroke: 4px #12002a; font-size: 15px; }
 .hud-loss {
   position: absolute; top: 100%; font: 900 18px/1 'Trebuchet MS', sans-serif; color: #ff6a5a;
   -webkit-text-stroke: 4px #1a0000; paint-order: stroke fill; pointer-events: none; z-index: 2;
   animation: loss-pop 1.3s ease-out forwards;
 }
 .hud-loss.mana { color: #9ccfff; -webkit-text-stroke: 4px #000a1a; }
-.hud-side.s0 .hud-loss { right: calc(var(--at) * 100%); transform: translateX(50%) skewX(14deg); }
-.hud-side.s1 .hud-loss { left: calc(var(--at) * 100%); transform: translateX(-50%) skewX(-14deg); }
+.hud-side.s0 .hud-loss { right: calc(var(--at) * 100%); transform: translateX(50%) skewX(-14deg); }
+.hud-side.s1 .hud-loss { left: calc(var(--at) * 100%); transform: translateX(-50%) skewX(14deg); }
 @keyframes loss-pop {
   0% { opacity: 0; margin-top: -10px; scale: 1.6; }
   15% { opacity: 1; margin-top: 0; scale: 1; }
@@ -515,7 +529,7 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* layout around the HUD: the timeline along the bottom, panels below the HUD */
 .timeline { top: auto; bottom: 6px; left: 50%; transform: translateX(-50%); }
-.phase-hint { bottom: 98px; }
+.phase-hint { bottom: 150px; }
 .replay-bar { bottom: 98px; }
 .pause-btn { top: 128px; }
 .online-clocks { top: 128px; right: auto; left: 50%; transform: translateX(-50%); }
@@ -543,11 +557,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .portrait-loadout .summon-tile { cursor: default; }
 .summon-tile.poor .cost { color: #ff6a5a; font-weight: bold; }
 
-/* the hover card: docked at the middle of the left or right edge */
-.hover-card { position: absolute; top: 50%; left: 10px; transform: translateY(-50%); z-index: 47; pointer-events: none; }
-.hover-card.right { left: auto; right: 10px; }
-.hover-card .window { width: 250px; }
-
 /* the menu at the bottom right */
 .bottom-menu { position: absolute; right: 10px; bottom: 10px; z-index: 48; display: flex; align-items: flex-end; gap: 8px; }
 .menu-buttons { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
@@ -567,3 +576,68 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .code-entry input.wrong { border-color: #ff4a3a; animation: code-shake 0.35s; }
 @keyframes code-shake { 20% { translate: -6px 0; } 40% { translate: 5px 0; } 60% { translate: -3px 0; } 80% { translate: 2px 0; } }
+
+/* ---- stat bars: one segment per point, the number beside ---- */
+.stat-bars { display: flex; flex-direction: column; gap: 3px; margin: 6px 0; }
+.stat-row { display: grid; grid-template-columns: 16px 34px 1fr 22px; align-items: center; gap: 4px; }
+.stat-ico { display: flex; justify-content: center; }
+.mana-ico { color: #ffd23f; text-shadow: 0 1px 0 #000; line-height: 1; }
+.stat-lbl { font: bold 10px/1 'Trebuchet MS', sans-serif; letter-spacing: 0.04em; text-shadow: 0 1px 0 #000; }
+.stat-bar { display: flex; gap: 1px; height: 8px; }
+.stat-bar i { flex: 1; min-width: 3px; max-width: 9px; background: #00000066; outline: 1px solid #0008; }
+.stat-bar i.on { background: var(--c); box-shadow: inset 0 1px 0 #ffffff55; }
+.stat-bar i.on.bonus { background: color-mix(in srgb, var(--c) 55%, #fff); outline: 1px solid #fff; }
+.stat-bar i.lost { background: transparent; outline: 1px solid var(--c); opacity: 0.8; }
+.stat-num { text-align: right; font-size: 12px; }
+.stat-num.neg { color: #ff4a3a; }
+.hp-bar.master span { height: 4px; }
+.hp-bar.big.master span { width: 6px; }
+
+/* ---- floating panels: Info and Summon (drag the title, resize from the corner) ---- */
+.float-panel { position: absolute; z-index: 46; }
+.float-inner { position: absolute; left: 0; top: 0; transform-origin: 0 0; padding: 0 6px 6px; }
+.float-title {
+  cursor: grab; user-select: none; margin: 0 -6px 4px; padding: 3px 8px; font-weight: bold; letter-spacing: 0.08em;
+  text-transform: uppercase; font-size: 12px; background: linear-gradient(180deg, #2f3858, #1b2034); border-bottom: 1px solid #000;
+}
+.float-title:active { cursor: grabbing; }
+.float-resize {
+  position: absolute; right: -2px; bottom: -2px; width: 14px; height: 14px; cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, #ffffff66 50%, #ffffff66 60%, transparent 60%, transparent 70%, #ffffff66 70%, #ffffff66 80%, transparent 80%);
+}
+.float-body > .window { border: none; box-shadow: none; background: transparent; padding: 0; width: auto; }
+.float-hint { margin-top: 4px; }
+.summon-float .loadout-grid { display: flex; flex-direction: column; gap: 2px; }
+.summon-float .summon-tile { cursor: default; }
+.summon-float .summon-tile.pickable { cursor: pointer; }
+.summon-float .summon-tile.picked { outline: 2px solid #ffd23f; box-shadow: 0 0 10px #ffd23f88; }
+/* passive (not its Master's turn, or nothing it can Summon): dimmed, no gold */
+.summon-float.passive .float-inner { filter: saturate(0.45) brightness(0.75); }
+.summon-float.passive .summon-tile { opacity: 0.7; }
+.summon-float.active .float-inner { box-shadow: 0 0 0 1px #ffd23f, 0 0 14px #ffd23f55; }
+.summon-float.active .float-title { color: #ffe066; }
+
+/* ---- END TURN / ENEMY TURN, above the timeline ---- */
+.end-turn-wrap { position: absolute; left: 50%; bottom: 98px; transform: translateX(-50%); z-index: 47; }
+.end-turn {
+  min-width: 190px; padding: 8px 22px; font: 900 18px/1 'Trebuchet MS', sans-serif; letter-spacing: 0.14em;
+  border-radius: 4px; border: 2px solid #000; box-shadow: 0 3px 0 #000a;
+}
+.end-turn .key { font-size: 9px; letter-spacing: 0.08em; opacity: 0.7; margin-left: 6px; vertical-align: middle; }
+.end-turn.active {
+  color: #2a1600; background: linear-gradient(180deg, #fff2a8, #ffd23f 45%, #e09a10); cursor: pointer;
+  text-shadow: 0 1px 0 #fff8; box-shadow: 0 3px 0 #000a, 0 0 12px #ffd23f66; transition: filter 0.12s, transform 0.12s, box-shadow 0.12s;
+}
+.end-turn.active:hover:not(:disabled) { filter: brightness(1.12); transform: translateY(-2px); box-shadow: 0 5px 0 #000a, 0 0 20px #ffd23faa; }
+.end-turn.active:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 2px 0 #000a; }
+.end-turn.active:disabled { filter: saturate(0.6) brightness(0.8); cursor: default; }
+.end-turn.passive { color: #9aa3bd; background: linear-gradient(180deg, #2a2f44, #171a28); cursor: default; }
+
+/* YOUR TURN, in gold above the Turn Marker */
+.your-turn {
+  position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 2px; white-space: nowrap;
+  font: 900 13px/1 'Trebuchet MS', sans-serif; letter-spacing: 0.12em; color: #ffd23f;
+  -webkit-text-stroke: 3px #2a1600; paint-order: stroke fill; text-shadow: 0 0 8px #ffb02088;
+}
+.turn-marker { position: relative; }
+.dmg-num .ko.maybe { opacity: 0.75; }

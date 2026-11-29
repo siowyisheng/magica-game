@@ -20,6 +20,7 @@
 // kind of Magic and names the Familiar from a catalogue tagged by role and
 // look.
 
+type StatKey = Exclude<keyof Stats, 'mana'>;
 import { leastSquares, mulberry32 } from './statgen';
 import type { Alignment, Element, MoveType, Stats, Trajectory, UnitKind } from './types';
 
@@ -214,7 +215,7 @@ export interface GeneratedFamiliar {
   magic: MagicSpec | null;
 }
 
-export const FAMILIAR_BOUNDS: Record<keyof Stats, [number, number]> = {
+export const FAMILIAR_BOUNDS: Record<StatKey, [number, number]> = {
   atk: [1, 10],
   def: [0, 9],
   mp: [0, 10], // 0 for a Familiar with no Magic Ability: MP does nothing without one
@@ -238,7 +239,7 @@ function gauss(rng: () => number): number {
   return Math.sqrt(-2 * Math.log(Math.max(rng(), 1e-12))) * Math.cos(2 * Math.PI * rng());
 }
 
-const MEAN = Object.fromEntries(STAT_KEYS.map((k) => [k, REFERENCE_FAMILIARS.reduce((a, r) => a + r.stats[k], 0) / REFERENCE_FAMILIARS.length])) as Record<keyof Stats, number>;
+const MEAN = Object.fromEntries(STAT_KEYS.map((k) => [k, REFERENCE_FAMILIARS.reduce((a, r) => a + r.stats[k], 0) / REFERENCE_FAMILIARS.length])) as Record<StatKey, number>;
 
 /** Which references can fill a slot: flyers from flyers, swimmers from swimmers, walkers from walkers. */
 function moveClass(moveTypes: MoveType[]): 'fly' | 'swim' | 'ground' {
@@ -258,7 +259,7 @@ function compatible(slot: FamiliarSlot, r: ReferenceFamiliar): boolean {
 /** Nudge stats until the model prices the Familiar within tolerance of `target`. */
 export function fitToCost(s: Priced, target: number, ref: ReferenceFamiliar): Stats {
   const stats = { ...s.stats };
-  const z = (k: keyof Stats) => ref.stats[k] - MEAN[k];
+  const z = (k: StatKey) => ref.stats[k] - MEAN[k];
   const adjustable = STAT_KEYS.filter((k) => k !== 'mov' && (k !== 'mp' || s.magic));
   const strong = [...adjustable].sort((a, b) => z(b) - z(a));
   const weak = [...strong].reverse();

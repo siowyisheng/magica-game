@@ -7,16 +7,13 @@
 // - The Masters start opposite each other: near the SW and NE corners (40%), at 8 and
 //   2 o'clock (30%) or at 9 and 3 o'clock (30%, on maps 18+ wide), seen from the centre.
 //   The symmetry line (as far from one Master as from the other) turns with them.
-// - Hills, Rough, low ground; always some water, all Shallow, in varying amounts and
+// - Rough, low ground; always some water, all Shallow, in varying amounts and
 //   shapes: one large lake, a few lakes, many small pools, a thin river through the
 //   middle with fords, or thin streams; sometimes a second, smaller kind as well.
 // - Pits bite into the edges (and sometimes the middle), so each map has its own shape.
 //   Every tile touches at least 3 other tiles: no stray hexes or thin spurs.
-// - Heights run from 1 (Shallow Water) to 4, with at most 5% of the hexes that aren't
-//   Pits at 4 (hills, plateaus and pillars share that budget). Plateaus at 4 with part of the ground
-//   around them dropped to 2, so most edges are 2-Height cliffs and the rest steps:
-//   a walking Unit can reach every dry hex but a pillar. About a quarter of maps have
-//   a pair of pillars (1–2 hexes) that only Fly reaches.
+// - Heights run from 1 (Shallow Water) to 3 (Plain ground), with hollows of low ground
+//   at 2: a walking Unit can reach every dry hex.
 // - Every Water Body (water hexes joined edge to edge) is at least 2 hexes; one holding
 //   a Stone at least 3.
 // - At least half of every body of water's shore is Wade Entries (beaches).
@@ -26,6 +23,8 @@
 //   Master as from the other): one on the centre hex, the rest in mirrored pairs.
 //   At least a third of all Stones are on or near the line.
 // - 3–10 Obstacles per Side, mirrored.
+// - On 30% of maps each Side starts with the Stone nearest its Master (by walking),
+//   on 20% with the nearest two; Stones on the symmetry line never count.
 // - Every map is checked: valid (validateMap), and a walking Unit can get from one
 //   Master to the other and onto every Stone.
 
@@ -70,12 +69,6 @@ const WATER_STONES = 0.3;
 const PLAIN = 3;
 const SHALLOW = 1;
 const LOW = 2;
-/** The highest ground: hilltops, plateaus and pillars. */
-const HIGH = 4;
-/** Most of the hexes that aren't Pits that may be at Height 4 (pillars included). */
-export const RANDOM_MAP_MAX_HIGH_SHARE = 0.05;
-/** The share of the Height-4 budget hills may take; plateaus and pillars get the rest. */
-const HILL_SHARE_OF_HIGH = 0.4;
 /** Fewest water hexes in a Water Body, and in one holding a Stone. */
 export const RANDOM_MAP_MIN_WATER_BODY = 2;
 export const RANDOM_MAP_MIN_STONE_WATER_BODY = 3;
@@ -167,6 +160,31 @@ const isLand = (c: Cell) => c.terrain !== 'pit' && c.height >= WATER_LEVEL;
 const WALKER = { moveTypes: ['walk'] } as unknown as UnitKind;
 const WADER = { moveTypes: ['walk', 'wade'] } as unknown as UnitKind;
 
+/** How often a Random Map starts each Side with its 1 or 2 nearest Stones (else none). */
+export const RANDOM_MAP_START_STONES: Readonly<Record<1 | 2, number>> = { 1: 0.3, 2: 0.2 };
+
+/** Steps a walking Unit needs to reach each hex from `from` (Obstacles in `blocked` in the way). */
+function walkDistances(hexes: MapHex[], from: Hex, blocked: Set<string>): Map<string, number> {
+  const byKey = new Map(hexes.map((h) => [hexKey(h.hex), h]));
+  const out = new Map<string, number>([[hexKey(from), 0]]);
+  const queue: Hex[] = [from];
+  while (queue.length) {
+    const h = queue.shift()!;
+    const mh = byKey.get(hexKey(h))!;
+    for (const d of DIRS) {
+      const n = neighbor(h, d);
+      const k = hexKey(n);
+      const nh = byKey.get(k);
+      if (out.has(k) || blocked.has(k) || !nh) continue;
+      const step = stepCost(WADER, mh, nh, WATER_LEVEL);
+      if (!step || !step.canStand) continue;
+      out.set(k, out.get(hexKey(h))! + 1);
+      queue.push(n);
+    }
+  }
+  return out;
+}
+
 function walkable(map: MapDef, from: Hex, blocked: Set<string>, mover: UnitKind = WALKER): Set<string> {
   const seen = new Set<string>([hexKey(from)]);
   const queue: Hex[] = [from];
@@ -242,22 +260,8 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
   /** How far off the symmetry line (0: as far from one Master as from the other). */
   const offLine = (c: Cell) => Math.abs(d0(c) - d1(c));
 
-  // ---- relief: hills, low ground, Rough. Height 4 is scarce (RANDOM_MAP_MAX_HIGH_SHARE of
-  // the hexes that aren't Pits): hills take part of it, plateaus and pillars the rest.
-  const high = () => b.cells.filter((c) => c.terrain !== 'pit' && c.height === HIGH).length;
-  const solidCount = () => b.cells.filter((c) => c.terrain !== 'pit').length;
-  /** Pits aren't carved yet: budget as if they took the most they may. */
-  const highBudget = Math.floor(RANDOM_MAP_MAX_HIGH_SHARE * b.cells.length * (1 - MAX_PIT_SHARE_AFTER_CLEANUP));
-  for (let i = int(2, 5); i > 0; i--) {
-    const at = anyCell();
-    const radius = int(0, 1);
-    const adds = b.cells.filter((c) => c.height !== HIGH && hexDistance(c.hex, at.hex) <= radius).length * 2;
-    if (high() + adds > highBudget * HILL_SHARE_OF_HIGH) continue;
-    b.blob(at, radius, (c) => {
-      c.height = Math.max(c.height, HIGH);
-    });
-  }
-  for (let i = int(0, 2); i > 0; i--) b.blob(anyCell(), 1, (c) => c.height === PLAIN && (c.height = LOW));
+  // ---- relief: low ground and Rough (no ground above Plain)
+  for (let i = int(1, 4); i > 0; i--) b.blob(anyCell(), int(1, 2), (c) => c.height === PLAIN && (c.height = LOW));
   for (let i = int(3, 7); i > 0; i--) b.blob(anyCell(), int(0, 1), (c) => (c.terrain = 'rough'));
 
   // ---- water: always some, all Shallow, in one of several shapes (sometimes two)
@@ -368,56 +372,6 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
   }
   for (const c of b.cells) if (c.terrain === 'pit') c.height = PLAIN;
 
-  // ---- cliffs: plateaus at the top Height (4) with part of the ground around them
-  // dropped to low ground (2), so most of the edge is a 2-Height cliff and the rest a
-  // step a walking Unit climbs; rarely a pillar (1–2 hexes) with all the ground around
-  // it dropped, which only Fly reaches. All mirrored; never touching water, Pits or the
-  // Masters' corners.
-  const pillars = new Set<Cell>();
-  const raised = new Set<Cell>();
-  const solid = (c: Cell) => c.terrain !== 'pit' && c.height >= WATER_LEVEL && nbrs(c).every((n) => n.terrain !== 'pit' && n.height >= WATER_LEVEL);
-  const setH = (c: Cell, h: number) => (c.height = b.mirror(c).height = h);
-  const raise = (cells: Cell[]) => {
-    for (const c of cells) for (const x of [c, b.mirror(c)]) ((x.height = HIGH), raised.add(x));
-  };
-  /** The ground around `cells`, outside them. */
-  const ringOf = (cells: Cell[]) => [...new Set(cells.flatMap((c) => nbrs(c)).filter((n) => !cells.includes(n)))];
-  const droppable = (c: Cell) => solid(c) && !raised.has(c) && away(c, 3);
-  for (let i = int(1, 3); i > 0; i--) {
-    const roots = b.cells.filter((c) => solid(c) && away(c, 5) && !raised.has(c) && hexDistance(c.hex, b.mirror(c).hex) > 6);
-    if (!roots.length) break;
-    // what's left of the Height-4 budget, a pillar's share held back, in mirrored pairs
-    const room = Math.floor((Math.floor(RANDOM_MAP_MAX_HIGH_SHARE * solidCount()) - high() - 4) / 2);
-    const plateau = grow(pick(roots), int(3, 10))
-      .filter((c) => solid(c) && away(c, 4) && !raised.has(c) && hexDistance(c.hex, b.mirror(c).hex) > 3)
-      .slice(0, Math.max(0, room));
-    if (plateau.length < 2) continue;
-    const ring = ringOf(plateau).filter(droppable);
-    raise(plateau);
-    // one or two ways up stay at Plain; most of the rest drops to a cliff
-    const ways = new Set(Array.from({ length: r() < 0.4 ? 2 : 1 }, () => pick(ring)));
-    const cliff = 0.5 + r() * 0.4;
-    for (const c of ring) {
-      if (ways.has(c)) setH(c, PLAIN);
-      else if (r() < cliff) setH(c, LOW);
-      raised.add(c);
-      raised.add(b.mirror(c));
-    }
-  }
-  if (r() < 0.25) {
-    const roots = b.cells.filter((c) => solid(c) && away(c, 4) && !raised.has(c) && nbrs(c).every((n) => !raised.has(n) && droppable(n)) && hexDistance(c.hex, b.mirror(c).hex) > 4);
-    if (roots.length) {
-      const c = pick(roots);
-      const cells = r() < 0.5 ? [c] : [c, ...nbrs(c).filter((n) => roots.includes(n)).slice(0, 1)];
-      const ring = ringOf(cells);
-      if (ring.every(droppable) && high() + cells.length * 2 <= Math.floor(RANDOM_MAP_MAX_HIGH_SHARE * solidCount())) {
-        raise(cells);
-        for (const n of ring) setH(n, LOW);
-        for (const x of cells) (pillars.add(x), pillars.add(b.mirror(x)));
-      }
-    }
-  }
-
   // ---- the Masters' corners: dry, level, clear
   for (const s of [spawn0, spawn1]) for (const c of b.cells) if (hexDistance(c.hex, s.hex) <= 2) ((c.height = PLAIN), (c.terrain = 'plain'));
 
@@ -434,7 +388,6 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
     }
   }
   if (pits() > MAX_PIT_SHARE_AFTER_CLEANUP) return null;
-  if (high() > RANDOM_MAP_MAX_HIGH_SHARE * solidCount()) return null;
 
   // ---- Magic Stones
   const n = oddStones ? pick([7, 9, 11]) : pick([8, 10, 12]);
@@ -528,7 +481,7 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
       return body;
     };
     /** Land a pool may grow into: open ground at Plain or below, clear of the Masters' corners. */
-    const growable = (c: Cell) => isLand(c) && c.terrain !== 'stone' && c.height <= PLAIN && !pillars.has(c) && d0(c) >= 3 && d1(c) >= 3;
+    const growable = (c: Cell) => isLand(c) && c.terrain !== 'stone' && c.height <= PLAIN && d0(c) >= 3 && d1(c) >= 3;
     for (let changed = true; changed; ) {
       changed = false;
       const done = new Set<Cell>();
@@ -581,7 +534,7 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
   const obstacles: MapObstacle[] = [];
   const taken = new Set<string>();
   const defs: ObstacleDefense[] = [2, 4, 6];
-  const spots = b.cells.filter((c) => isLand(c) && c.terrain !== 'stone' && !pillars.has(c) && d0(c) >= 3 && d1(c) >= 3 && offLine(c) > 0);
+  const spots = b.cells.filter((c) => isLand(c) && c.terrain !== 'stone' && d0(c) >= 3 && d1(c) >= 3 && offLine(c) > 0);
   for (let i = int(3, 10); i > 0 && spots.length; ) {
     const c = pick(spots);
     const m = b.mirror(c);
@@ -599,6 +552,20 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
   const hexes: MapHex[] = b.cells.map((c) => ({ hex: c.hex, height: c.height, terrain: c.terrain }));
   const mid = b.cells.reduce((a, c) => ({ q: a.q + c.hex.q / b.cells.length, r: a.r + c.hex.r / b.cells.length }), { q: 0, r: 0 });
   const toward = (s: Cell): Dir => facingToward(s.hex, { q: Math.round(mid.q), r: Math.round(mid.r) });
+  // ---- starting Stones: on some maps each Side already holds the Stone(s) nearest its
+  // Master by walking (never one on the symmetry line); ties fall to the seed
+  const roll = r();
+  const held = roll < RANDOM_MAP_START_STONES[1] ? 1 : roll < RANDOM_MAP_START_STONES[1] + RANDOM_MAP_START_STONES[2] ? 2 : 0;
+  const stoneOwners: { hex: Hex; owner: 0 | 1 }[] = [];
+  if (held) {
+    const dist = walkDistances(hexes, spawn0.hex, taken);
+    const near = stones
+      .filter((c) => offLine(c) > 0 && d0(c) < d1(c))
+      .map((c) => ({ c, d: dist.get(hexKey(c.hex)) ?? Infinity, tie: r() }))
+      .sort((a, b) => a.d - b.d || a.tie - b.tie)
+      .slice(0, held);
+    for (const { c } of near) stoneOwners.push({ hex: c.hex, owner: 0 }, { hex: b.mirror(c).hex, owner: 1 });
+  }
   const map: MapDef = {
     name: `Random ${seed}`,
     theme: pick(themes),
@@ -608,6 +575,7 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
     startClock: 6 * 60,
     spawns: [spawn0.hex, spawn1.hex],
     spawnFacing: [toward(spawn0), toward(spawn1)],
+    ...(stoneOwners.length ? { stoneOwners } : {}),
   };
   if (validateMap(map).length) return null;
   // a walking Unit gets from one Master to the other and onto every dry Stone; a wading one onto every Stone
@@ -615,11 +583,9 @@ function attempt(r: () => number, seed: number, themes: string[], oddStones: boo
   if (!reach.has(hexKey(spawn1.hex)) || !stones.every((s) => !isLand(s) || reach.has(hexKey(s.hex)))) return null;
   const wade = walkable(map, spawn0.hex, taken, WADER);
   if (!stones.every((s) => wade.has(hexKey(s.hex)))) return null;
-  // and onto every dry hex but the pillars (Obstacles aside: they can be broken)
+  // and onto every dry hex (Obstacles aside: they can be broken)
   const open = walkable(map, spawn0.hex, new Set());
-  if (b.cells.some((c) => isLand(c) && !pillars.has(c) && !open.has(hexKey(c.hex)))) return null;
-  // a pillar is out of a walker's reach
-  if ([...pillars].some((c) => open.has(hexKey(c.hex)))) return null;
+  if (b.cells.some((c) => isLand(c) && !open.has(hexKey(c.hex)))) return null;
   return map;
 }
 

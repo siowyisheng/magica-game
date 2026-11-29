@@ -1,7 +1,9 @@
 import { withAbility } from '../testing/spells';
 import { onTestFinished, describe, expect, it } from 'vitest';
 import {
-  applyTurn,
+  applyTurn as applyTurnNew,
+  simpleTurn,
+  type TurnAction,
   computeDamage,
   previewEffects,
   abilityLabel,
@@ -22,7 +24,7 @@ import {
   ringPosition,
   FAMILIARS,
   turnDelay,
-  validateTurn,
+  validateTurn as validateTurnNew,
   type MapDef,
   type MapHex,
   type MatchState,
@@ -46,6 +48,14 @@ import { ELEMENTS } from './data/familiars';
 import * as matchModule from './match';
 import { MANA_START } from './data/tuning';
 import { generateRandomMap as makeTestMap } from './index';
+import type { Command, MatchState as TState } from './types';
+import type { Dir as TDir, Hex as THex } from './hex';
+
+// these tests were written for one-move-one-Command turns: older-shaped turns are converted
+type OldTurn = { unitId: number; to: THex; facing: TDir; command: Command };
+const asTurn = (s: TState, a: TurnAction | OldTurn): TurnAction => ('steps' in a ? a : simpleTurn(s, a));
+const applyTurn = (s: TState, a: TurnAction | OldTurn) => applyTurnNew(s, asTurn(s, a));
+const validateTurn = (s: TState, a: TurnAction | OldTurn) => validateTurnNew(s, asTurn(s, a));
 
 /** A fixed random map (the same every run): Scaffold Ford is gone. */
 const TEST_MAP = makeTestMap(20261127);
@@ -419,9 +429,12 @@ describe('match flow', () => {
     expect(r2.state.stones[0].owner).toBe(0);
   });
 
-  it('pays 2 × (2 + stones) × MP − upkeep at each hour mark, clamped to [0,120]', () => {
-    const s = createMatch(testMap(6, 6));
-    expect(manaIncome(s, 0)).toBe(24); // Regent, MP 6
+  it('pays 2 × (2 + stones) × MANA − upkeep (when on) at each hour mark, clamped to [0,120]', () => {
+    const off = createMatch(testMap(6, 6));
+    place(off, 'drake', 0, 2, 2);
+    expect(manaIncome(off, 0)).toBe(24); // Upkeep is off by default
+    const s = createMatch(testMap(6, 6), { upkeep: true });
+    expect(manaIncome(s, 0)).toBe(24); // Regent, MANA 6
     s.stones = [{ hex: hex(3, 3), owner: 0 }];
     expect(manaIncome(s, 0)).toBe(36);
     place(s, 'drake', 0, 2, 2); // upkeep 11
@@ -453,8 +466,8 @@ describe('match flow', () => {
     const st = r.state;
     const active = getUnit(st, st.activeUnitId!);
     expect(active.stranded).toBe(true);
-    expect(active.hp).toBe(9);
-    expect(validateTurn(st, { unitId: active.id, to: active.pos, facing: 0, command: { type: 'act', target: me.pos } })).toMatch(/stranded/);
+    expect(active.hp).toBe(19);
+    expect(validateTurn(st, { unitId: active.id, to: active.pos, facing: 0, command: { type: 'act', target: me.pos } })).toMatch(/stranded/i);
     // no further Rise beyond +1
     expect(st.maxWaterLevel).toBe(3);
   });
@@ -660,7 +673,7 @@ describe('wade entries', () => {
 
 describe('stranded movement', () => {
   it('a stranded unit may move into hexes it can enter and act; staying put allows only Wait', async () => {
-    const { validateTurn, reachable } = await import('./index');
+    const { reachable } = await import('./index');
     // shark (swim only) stranded on land next to water
     const s = createMatch(testMap(6, 6, (q) => (q >= 3 ? { height: 0 } : { height: 2 }), 2));
     const shark = place(s, 'shark', 0, 2, 2, 0, 0);
@@ -670,7 +683,7 @@ describe('stranded movement', () => {
     void foe;
     const nodes = reachable(s, shark);
     expect(nodes.get(hexKey(hex(3, 2)))?.canEnd).toBe(true);
-    expect(validateTurn(s, { unitId: shark.id, to: shark.pos, facing: 0, command: { type: 'act', target: hex(3, 2) } })).toMatch(/only Wait/);
+    expect(validateTurn(s, { unitId: shark.id, to: shark.pos, facing: 0, command: { type: 'act', target: hex(3, 2) } })).toMatch(/must move off/);
     expect(validateTurn(s, { unitId: shark.id, to: hex(4, 2), facing: 0, command: { type: 'act', target: hex(5, 2) } })).toBeNull();
     expect(validateTurn(s, { unitId: shark.id, to: shark.pos, facing: 0, command: { type: 'wait' } })).toBeNull();
   });
@@ -961,6 +974,7 @@ describe('time limit', () => {
       const s = createMatch(TEST_MAP);
       s.clock = s.timeLimit - 5;
       for (const u of s.units) u.av = 10;
+      for (const st of s.stones) st.owner = null; // the map may start each Side with a Stone
       return s;
     };
     let s = mk();
@@ -1260,5 +1274,89 @@ describe('Hex and Entangle', () => {
       expect(abilityLabel(kindOf(me).ability)).toBe('debuff');
       expect(validateTurn(state, { unitId: me.id, to: me.pos, facing: 0, command: { type: 'act', target: ally.pos } })).not.toBeNull();
     });
+  });
+});
+
+// ---------- Turns of several steps ----------
+
+describe('Turns: Moves, an Act and a Summon in any order, then End Turn', () => {
+  it('gives Masters 20 HP and Familiars 10; a Stone heals a Master up to 20', async () => {
+    const { MASTER_HP, MAX_HP, maxHpOf, advanceForTest } = await import('./index').then(async (m) => ({ ...m, ...(await import('./match')) }));
+    const s = createMatch(testMap(6, 6, (q, r) => (q === 0 && r === 5 ? { terrain: 'stone' } : {})));
+    const master = s.units.find((u) => u.side === 0)!;
+    expect(master.hp).toBe(MASTER_HP);
+    expect(maxHpOf({ kind: 'imp' })).toBe(MAX_HP);
+    master.hp = 15;
+    for (const u of s.units) u.av = u.id === master.id ? 1 : 50;
+    advanceForTest(s);
+    expect(s.activeUnitId).toBe(master.id);
+    expect(getUnit(s, master.id).hp).toBe(16);
+  });
+
+  it('spends one pool of Move Points across moves, Acts once, and may move again after acting', async () => {
+    const { applyStep, validateStep, reachable } = await import('./index');
+    const s = createMatch(testMap(10, 3));
+    const imp = place(s, 'imp', 0, 1, 1);
+    place(s, 'clod', 1, 3, 1, 3);
+    activate(s, imp);
+    const mov = kindOf(imp).stats.mov;
+    let st = applyStep(s, { type: 'move', to: hex(2, 1) }).state;
+    expect(st.turn!.spent).toBe(1);
+    // its Ability from here, then the rest of its Move Points
+    const target = abilityTargetHexes(st, getUnit(st, imp.id), hex(2, 1))[0];
+    expect(target).toBeDefined();
+    st = applyStep(st, { type: 'act', target }).state;
+    expect(validateStep(st, { type: 'act', target })).toMatch(/already acted/);
+    const left = [...reachable(st, getUnit(st, imp.id)).values()].filter((n) => n.canEnd);
+    expect(Math.max(...left.map((n) => n.cost))).toBeLessThanOrEqual(mov - 1);
+    const back = hex(0, 1);
+    st = applyStep(st, { type: 'move', to: back }).state;
+    expect(getUnit(st, imp.id).pos).toEqual(back);
+    expect(st.turn).toMatchObject({ moved: true, acted: true, spent: 3 });
+  });
+
+  it('lets a Unit enter enemy ZOC once a Turn: it may act and step back out, but not into ZOC again', async () => {
+    const { applyStep, reachable, enemyZoc } = await import('./index');
+    const s = createMatch(testMap(10, 5));
+    const imp = place(s, 'imp', 0, 1, 2);
+    place(s, 'clod', 1, 4, 2, 3);
+    activate(s, imp);
+    // into the Clod's ZOC: the move stops there
+    const zoc = enemyZoc(s, 0);
+    expect(zoc.has(hexKey(hex(3, 2)))).toBe(true);
+    const first = reachable(s, imp);
+    expect(first.get(hexKey(hex(3, 2)))?.canEnd).toBe(true);
+    let st = applyStep(s, { type: 'move', to: hex(3, 2) }).state;
+    expect(st.turn!.zocEntered).toBe(true);
+    // now: out of the ZOC yes, along it (another ZOC hex) no
+    const after = reachable(st, getUnit(st, imp.id));
+    expect(after.get(hexKey(hex(2, 2)))?.canEnd).toBe(true);
+    for (const k of zoc) if (k !== hexKey(hex(3, 2))) expect(after.has(k), k).toBe(false);
+    st = applyStep(st, { type: 'move', to: hex(2, 2) }).state;
+    expect(getUnit(st, imp.id).pos).toEqual(hex(2, 2));
+  });
+
+  it('a Master that moves, Acts and Summons in one Turn gets Base Delay × 2.5', async () => {
+    const { applyStep, endTurn, baseDelay } = await import('./index');
+    const s = createMatch(testMap(8, 8));
+    const me = getUnit(s, s.activeUnitId!);
+    const foe = s.units.find((u) => u.side !== me.side)!;
+    foe.pos = hex(me.pos.q + 2, me.pos.r - 1);
+    let st = applyStep(s, { type: 'move', to: hex(me.pos.q + 1, me.pos.r - 1) }).state;
+    st = applyStep(st, { type: 'act', target: foe.pos }).state;
+    st = applyStep(st, { type: 'summon', kind: 'imp', dir: 4 }).state;
+    const at = st.clock;
+    const r = endTurn(st, 0);
+    const back = r.state.units.find((u) => u.id === me.id)!;
+    expect(back.av + (r.state.clock - at)).toBe(Math.floor((baseDelay(kindOf(me).stats.spd) * 5) / 2));
+  });
+
+  it('starts at the Game Clock asked for, with the Time Limit 72 hours on; Mana Income follows MANA', () => {
+    const s = createMatch(testMap(6, 6), { startClock: 14 * 60 });
+    expect(s.timeLimit).toBe(14 * 60 + 72 * 60);
+    expect(s.clock).toBeGreaterThanOrEqual(14 * 60);
+    const regent = kindOf('regent');
+    expect(regent.stats.mp).toBe(0);
+    expect(regent.stats.mana).toBe(6);
   });
 });

@@ -1,47 +1,90 @@
 import { atkHidden, statusesOf, type Ability, type Stats, type UnitKind } from '../rules';
 import { Icon } from './icons';
 
-const ORDER: { key: keyof Stats; icon: 'atk' | 'def' | 'mp' | 'mdf' | 'spd' | 'mov'; aligned: boolean }[] = [
+type StatKey = keyof Stats;
+
+/**
+ * Stats in the order they are always shown: ATK (or MP), DEF, MDF, SPD, MOV, then a
+ * Master's MANA. Each has its own colour: ATK and DEF share a warm hue (vivid, muted),
+ * MP and MDF a violet one; ATK and MP are the vivid pair, DEF and MDF the muted pair;
+ * SPD and MOV are two greens of one family; MANA is gold.
+ */
+const ORDER: { key: StatKey; icon?: 'atk' | 'def' | 'mp' | 'mdf' | 'spd' | 'mov'; aligned: boolean }[] = [
   { key: 'atk', icon: 'atk', aligned: true },
-  { key: 'def', icon: 'def', aligned: true },
   { key: 'mp', icon: 'mp', aligned: true },
+  { key: 'def', icon: 'def', aligned: true },
   { key: 'mdf', icon: 'mdf', aligned: true },
   { key: 'spd', icon: 'spd', aligned: false },
   { key: 'mov', icon: 'mov', aligned: false },
+  { key: 'mana', aligned: true },
 ];
 
+export const STAT_COLOR: Record<StatKey, string> = {
+  atk: '#ff5a2e',
+  def: '#c98b62',
+  mp: '#b066ff',
+  mdf: '#8d84c9',
+  spd: '#3fe0b0',
+  mov: '#2f9f6a',
+  mana: '#ffd23f',
+};
+
 /** Short stat names, for text. */
-export const STAT_NAME: Record<keyof Stats, string> = { atk: 'ATK', def: 'DEF', mp: 'MP', mdf: 'MDF', spd: 'SPD', mov: 'MOV' };
+export const STAT_NAME: Record<StatKey, string> = { atk: 'ATK', def: 'DEF', mp: 'MP', mdf: 'MDF', spd: 'SPD', mov: 'MOV', mana: 'MANA' };
+
+/** Slots a stat bar shows at least (so bars compare at a glance). */
+const BAR_SLOTS = 10;
 
 /**
- * The basic stats with their icons; ATK/DEF/MP/MDF show the current Alignment
- * adjustment. `hide` leaves one out (a Familiar's unused ATK or MP);
- * `boosted` marks the stat its Signature Bonus raised (already in `stats`).
+ * One stat as a segmented bar, one segment per point, with its number beside it. Points
+ * above `base` show as bright outlined segments, points below it as hollow ones; a value
+ * below 0 shows no segments and a red number.
  */
-export function StatGrid({ stats, align = 0, size = 14, atkBonus = 0, hide, boosted }: { stats: Stats; align?: number; size?: number; atkBonus?: number; hide?: keyof Stats; boosted?: keyof Stats }) {
+export function StatBar({ stat, base, value, size = 14 }: { stat: StatKey; base: number; value: number; size?: number }) {
+  const color = STAT_COLOR[stat];
+  const filled = Math.max(0, Math.min(base, value));
+  const bonus = Math.max(0, value - Math.max(0, base));
+  const lost = Math.max(0, Math.max(0, base) - Math.max(0, value));
+  const slots = Math.max(BAR_SLOTS, filled + bonus + lost);
+  const cls = value < 0 ? 'neg' : value > base ? 'good' : value < base ? 'bad' : '';
+  const icon = ORDER.find((o) => o.key === stat)?.icon;
   return (
-    <div className="stat-grid">
-      {ORDER.filter(({ key }) => key !== hide).map(({ key, icon, aligned }) => {
-        const v = stats[key];
+    <div className="stat-row" title={`${STAT_NAME[stat]} ${value}${value !== base ? ` (base ${base})` : ''}`}>
+      <span className="stat-ico">{icon ? <Icon name={icon} size={size} /> : <span className="mana-ico" style={{ fontSize: size - 2 }}>◆</span>}</span>
+      <span className="stat-lbl" style={{ color }}>{STAT_NAME[stat]}</span>
+      <span className="stat-bar" style={{ ['--c' as string]: color }}>
+        {Array.from({ length: slots }, (_, i) => (
+          <i key={i} className={i < filled ? 'on' : i < filled + bonus ? 'on bonus' : i < filled + bonus + lost ? 'lost' : ''} />
+        ))}
+      </span>
+      <b className={`stat-num ${cls}`}>{value}</b>
+    </div>
+  );
+}
+
+/**
+ * A Unit's stats as segmented bars, in the standard order. `stats`: its kind's stats
+ * (Signature Bonus included, marked by `boosted`); `base`: what they are before any
+ * Hex or Entangle (default `stats`); `align` the Alignment adjustment now; `atkBonus`
+ * an Empower. `hide` leaves one out (the ATK or MP its Ability doesn't use).
+ */
+export function StatGrid({ stats, base, align = 0, size = 14, atkBonus = 0, hide, boosted }: { stats: Stats; base?: Stats; align?: number; size?: number; atkBonus?: number; hide?: StatKey; boosted?: StatKey }) {
+  const b0 = base ?? stats;
+  return (
+    <div className="stat-bars">
+      {ORDER.filter(({ key }) => key !== hide && (key !== 'mana' || stats.mana !== undefined) && !(key === 'mp' && hide === undefined && stats.mp === 0 && stats.atk > 0) && !(key === 'atk' && hide === undefined && stats.atk === 0 && stats.mp > 0)).map(({ key, aligned }) => {
+        const v = stats[key] ?? 0;
         const bonus = key === 'atk' ? atkBonus : 0;
         const shown = (aligned ? v + align : v) + bonus;
-        const net = (aligned ? align : 0) + bonus + (key === boosted ? 1 : 0);
-        const cls = net !== 0 ? (net > 0 ? 'good' : 'bad') : '';
-        return (
-          <span key={key} className={`stat ${key === boosted ? 'sig' : ''}`} title={key === boosted ? 'Signature Bonus: +1' : undefined}>
-            <Icon name={icon} size={size} />
-            <b className={cls}>{shown}</b>
-          </span>
-        );
+        const plain = (b0[key] ?? 0) - (key === boosted ? 1 : 0);
+        return <StatBar key={key} stat={key} base={plain} value={shown} size={size} />;
       })}
     </div>
   );
 }
 
-
-/** The stat a Familiar's grid leaves out: the one its Ability doesn't use (Masters show both: MP sets Mana Income). */
-export function hiddenStat(k: UnitKind): keyof Stats | undefined {
-  if (k.isMaster) return undefined;
+/** The stat a grid leaves out: the one of ATK and MP its Ability doesn't use. */
+export function hiddenStat(k: UnitKind): StatKey | undefined {
   return atkHidden(k) ? 'atk' : 'mp';
 }
 

@@ -8,7 +8,7 @@ import { isPlayable, listLoadouts } from '../loadouts/library';
 import { HideOmittedToggle, LoadoutStrip, useHideOmitted } from './LoadoutView';
 import { useGame, type MatchSetup as Setup } from '../store';
 import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
-import { StatGrid } from './Stats';
+import { StatGrid, hiddenStat } from './Stats';
 import { AlignmentIcon, ElementIcon } from './icons';
 
 const SIDE_NAME = ['Green', 'Red'];
@@ -159,9 +159,9 @@ export function MasterInfo({ id }: { id: string }) {
     <div className="master-info">
       <div>
         <b>{k.name}</b> {k.element && <ElementIcon element={k.element} />} {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
-        <span className="muted small"> Mana Income {STONE_BASE * INCOME_MULTIPLIER * k.stats.mp}/h before Stones</span>
+        <span className="muted small"> Mana Income {STONE_BASE * INCOME_MULTIPLIER * (k.stats.mana ?? 0)}/h before Stones</span>
       </div>
-      <StatGrid stats={k.stats} />
+      <StatGrid stats={k.stats} hide={hiddenStat(k)} />
     </div>
   );
 }

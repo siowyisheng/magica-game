@@ -1,7 +1,7 @@
 // Pure mapping from a turn (its animation plan and rule events) to timed
 // sound cues, so effects line up with what is drawn.
 
-import { type GameEvent, type MatchState, type TurnAction, type SideId, kindOf, getUnit, mapHexAt, surfaceOf, timeOfDay, hexDistance, isPhysical } from '../rules';
+import { type Command, type GameEvent, type MatchState, type SideId, kindOf, getUnit, mapHexAt, maxHpOf, surfaceOf, timeOfDay, hexDistance, isPhysical } from '../rules';
 import { FLY_LAND_MS, FLY_RISE_MS, MS_PER_HEX, SUMMON_PHASES, type TurnAnim } from '../anim';
 import type { Sfx, StepKind } from './sfx';
 
@@ -20,12 +20,18 @@ function stepKind(state: MatchState, unitKind: string, h: { q: number; r: number
   return k.moveTypes.includes('slow') ? 'slow' : 'walk';
 }
 
+/** What is being played: one step of a Turn (or End Turn, with no Command) by `unitId`. */
+export interface CueAction {
+  unitId: number;
+  command: Command;
+}
+
 /**
- * Cues for one turn. `anim` may be null (no animation): action cues then
+ * Cues for one step of a turn. `anim` may be null (no animation): action cues then
  * play at once. `viewer` is the human side the sounds are "for" (capture
  * major/minor, victory/defeat), or null in AI-vs-AI.
  */
-export function turnCues(before: MatchState, action: TurnAction, anim: TurnAnim | null, events: GameEvent[], viewer: SideId | null): Cue[] {
+export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim | null, events: GameEvent[], viewer: SideId | null): Cue[] {
   const cues: Cue[] = [];
   const actor = getUnit(before, action.unitId);
   const actorKind = kindOf(actor);
@@ -69,7 +75,7 @@ export function turnCues(before: MatchState, action: TurnAction, anim: TurnAnim 
         cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.fadeStart, sfx: { name: 'summonAppear', element: kindOf(s.summonKind).element } });
         break;
       case 'capture':
-        cues.push({ at: (s.t0 + s.t1) / 2, sfx: { name: 'capture', mine: viewer === null ? true : s.side === viewer } });
+        cues.push({ at: s.t0 + (s.t1 - s.t0) * (s.from === null ? 0.45 : 0.5), sfx: { name: 'capture', mine: viewer === null ? true : s.side === viewer, flip: s.from !== null } });
         break;
     }
   }
@@ -128,6 +134,6 @@ export function battleTension(state: MatchState): number {
   if (!units.length) return 0;
   const engaged = units.filter((u) => units.some((o) => o.side !== u.side && hexDistance(o.pos, u.pos) <= 3)).length / units.length;
   const masters = units.filter((u) => kindOf(u).isMaster);
-  const minHp = masters.length ? Math.min(...masters.map((u) => u.hp)) : 10;
-  return Math.max(0, Math.min(1, 0.15 + 0.5 * engaged + 0.45 * (1 - minHp / 10)));
+  const minHp = masters.length ? Math.min(...masters.map((u) => u.hp / maxHpOf(u))) : 1;
+  return Math.max(0, Math.min(1, 0.15 + 0.5 * engaged + 0.45 * (1 - minHp)));
 }
