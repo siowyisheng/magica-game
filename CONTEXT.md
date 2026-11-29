@@ -52,7 +52,7 @@ Each player's pool of extra thinking time in an Online Match: 0, 30, 60 (the def
 _Avoid_: Reserve (the AI's Mana held back), Time Limit (the 72 Game Clock hours a match lasts), Game Clock
 
 **Timeout**:
-What happens when both the Turn Timer and the Time Bank run out: the Unit Waits where it stands, as if its player had chosen Wait. The match goes on; every later turn of that player Times Out once its Turn Timer runs out.
+What happens when both the Turn Timer and the Time Bank run out: the Turn ends where it stands, as if its player had chosen End Turn. The match goes on; every later turn of that player Times Out once its Turn Timer runs out.
 
 **Resign**:
 Giving up an Online Match: the other player wins at once.
@@ -149,7 +149,7 @@ Day runs 08:00–16:00 and Night 20:00–04:00. The hours between are Neutral.
 A match ends 72 Game Clock hours after it starts if no Master has fallen. The Side controlling more Magic Stones then wins; if they are level, the Side with more total HP across its Units; if that is level too, the match is a draw.
 
 **Alignment**:
-Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of Day its ATK, DEF, MP and MDF are 1 higher; at the opposite one they are 1 lower. Speed and Move are never changed by Alignment. 
+Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of Day its ATK, DEF, MP, MDF and (for a Master) MANA are 1 higher; at the opposite one they are 1 lower. Speed and Move are never changed by Alignment. 
 ## Turn structure
 
 **Turn**:
@@ -252,7 +252,7 @@ _Avoid_: Procedural map, generated level
 The look of a map: two visual variants each for Plain and Rough, and one Obstacle design for each Defense value (2, 4, 6). Each hex's variant is picked from its position unless the map sets it. Water looks the same in every Theme. A Theme changes only appearance, never rules.
 
 **Zone of Control (ZOC)**:
-The hexes next to a Unit that the Unit itself could move into and that are at most 1 Height above or below its own (water counts at the Water Level), so a flyer holds no cliff top or foot. An opposing Unit that enters a ZOC must stop there for that turn. Fly Units ignore ZOC. A Unit that starts its turn in a ZOC may leave it.
+The hexes next to a Unit that the Unit itself could move into and that are at most 1 Height above or below its own (water counts at the Water Level), so a flyer holds no cliff top or foot. An opposing Unit that enters a ZOC hex must stop that move there, and may enter enemy ZOC only once per Turn: it may move on afterwards (out again, say, after it Acts), but never into another enemy ZOC hex that Turn. A Unit that starts its turn in a ZOC may leave it and still has its one entry. Fly Units ignore ZOC.
 
 ## Economy
 
@@ -260,7 +260,7 @@ The hexes next to a Unit that the Unit itself could move into and that are at mo
 A Side's resource for summoning. Abilities are free, so Mana only pays for Summons (and Upkeep comes out of Income). It is gained at the start of every Game Clock hour.
 
 **Mana Income**:
-What a Side gains each hour: 2 × (2 + Magic Stones controlled) × Master MANA, minus the Upkeep of its Familiars when Upkeep is on. Mana never drops below 0 or rises above 120.
+What a Side gains each hour: 2 × (2 + Magic Stones controlled) × Master MANA (with Alignment, at the Time of Day of that hour mark), minus the Upkeep of its Familiars when Upkeep is on. Mana never drops below 0 or rises above 120.
 
 **Cost**:
 The Mana needed to Summon a Familiar: a multiple of 8, from 16 to 88; each Element has exactly one Familiar at each Cost. It reflects the Familiar's power: its stats (Move most of all), Fly and its Ability (a ranged physical one, or a magical one by its shape), priced from a reference set of Familiars treated as balanced.
