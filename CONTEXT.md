@@ -5,11 +5,11 @@ A rules-deterministic, turn-based hex tactics game in which two Masters fight wi
 ## Units
 
 **Unit**:
-Any piece on the map that takes turns. Every Unit has exactly 10 HP.
+Any piece on the map that takes turns. A Master has 20 HP; every Familiar has 10.
 _Avoid_: Piece, character, monster
 
 **Master**:
-The single leader Unit of each Side. Its Ability is a physical one (a Strike, or a Shot or Lob for the few that attack at range), and it is the only Unit that can Summon; its MP sets its Side's Mana Income. A Side may have only one of each Familiar on the map at once, except its Signature (up to 3). When it dies, its Side loses. Each Side picks one of thirty Masters before the match; they differ in stats, and a few attack at range or have an Element or Alignment. Every Master's stats fit the Stat Budget. Both Sides may pick the same one.
+The single leader Unit of each Side. Like a Familiar, it has exactly one Ability and uses ATK or MP, never both (today every Master's Ability is physical: a Strike, or a Shot or Lob for the few that attack at range). It is the only Unit that can Summon, and the only one with MANA, which sets its Side's Mana Income. A Side may have only one of each Familiar on the map at once, except its Signature (up to 3). When it dies, its Side loses. Each Side picks one of thirty Masters before the match; they differ in stats, and a few attack at range or have an Element or Alignment. Every Master's stats fit the Stat Budget. Both Sides may pick the same one.
 _Avoid_: Summoner, hero, commander
 
 **Loadout**:
@@ -82,9 +82,12 @@ _Avoid_: Team, faction, player (when meaning the group of Units)
 
 ## Stats
 
-**Attack (ATK)**: Contributes to the damage of a physical Ability. ATK, DEF, MP and MDF are small numbers (about 0–10) on the same scale as HP: a point of ATK is a point of damage. A Caster, Healer or Support has ATK 0.
+**Attack (ATK)**: Contributes to the damage of a physical Ability. ATK, DEF, MP and MDF are small numbers (about 0–10) on the same scale as a Familiar's HP: a point of ATK is a point of damage. A Unit whose Ability is magical, or a Heal or Buff, has ATK 0.
+
+Stats are always listed in the order ATK (or MP), DEF, MDF, SPD, MOV, then MANA for a Master.
 **Defense (DEF)**: Reduces damage taken from physical hits.
-**Magic Power (MP)**: Contributes to the damage or healing of a magical Ability (a heal restores as much HP as the healer's MP). A Fighter has MP 0, since MP does nothing for it. For a Master it is also the key factor in Mana generation.
+**Magic Power (MP)**: Contributes to the damage or healing of a magical Ability (a heal restores as much HP as the healer's MP). A Unit whose Ability is physical has MP 0, since MP does nothing for it.
+**Mana (MANA)**: A Master-only stat that sets its Side's Mana Income. Not to be confused with **Mana** the resource.
 **Magic Defense (MDF)**: Reduces damage taken from magical hits.
 **Speed (SPD)**: Decides how soon a Unit acts again (see Action Value). Familiars run from about 1 to 7 and Masters from about 4 to 11; 0 is the slowest there is. (Speed was once 6 higher for the same delays.)
 **Move (MOV)**: The Move Points a Unit can spend in one turn.
@@ -101,7 +104,7 @@ _Avoid_: Movement class
 The hexes a Unit can end its move on this turn.
 
 **Reach**:
-Every hex a Unit's Ability could reach from some hex in its Move Range: drawn in red for a physical Ability, in blue for a magical one. Pits are never shown as part of it.
+Every hex a Unit's Ability could reach from some hex in its Move Range: drawn in red for an Ability aimed at enemies (any damage, or a Debuff), in green for a Heal or Empower. Pits are never shown as part of it.
 _Avoid_: Threat range, attack range (when meaning after moving)
 
 ## Elements
@@ -119,7 +122,7 @@ _Avoid_: Weakness, advantage
 ## Turns and time
 
 **Game Clock**:
-The match's 24-hour in-game time. One minute of Game Clock equals one point of Action Value. A match starts at 06:00.
+The match's 24-hour in-game time. One minute of Game Clock equals one point of Action Value. A match starts at a random whole hour; a Rematch starts at the same one.
 
 **Action Value (AV)**:
 How many Game Clock minutes are left before a Unit acts next. The Unit with the lowest AV acts. Masters start a match with their Base Delay, as if they had just Waited.
@@ -129,14 +132,14 @@ _Avoid_: Initiative, ticks, ATB
 The AV a Unit gets after a turn in which it only Waits. It depends only on Speed.
 
 **Turn Delay**:
-The AV a Unit gets after its turn: the Base Delay, plus half the Base Delay for each of Move, Act and Summon that it used, rounded at the end. A new Familiar enters with the Turn Delay of a Move followed by an Attack.
+The AV a Unit gets after its turn: the Base Delay, plus half the Base Delay for each of Move, Act and Summon that it used, rounded at the end. Any amount of moving in one Turn counts as one Move. A new Familiar enters with the Turn Delay of a Move followed by an Attack.
 
 **Action Timeline**:
-The UI list of upcoming turns in the order the AV system gives. While a Command is hovered but not yet confirmed, the acting Unit's icon is shown where that Command's Turn Delay would place it.
+The UI list of upcoming turns in the order the AV system gives. The acting Unit's icon is shown where its Turn Delay would place it if the Turn ended now.
 _Avoid_: Turn order bar, queue
 
 **Turn Marker**:
-The floating marker over the Unit whose turn it is: gold when a person at this screen plays it, grey for the AI, the online opponent and in Replays.
+The floating marker over the Unit whose turn it is: gold, under the words YOUR TURN, when a person at this screen plays it; grey for the AI, the online opponent and in Replays.
 _Avoid_: Cursor, selection ring
 
 **Time of Day**:
@@ -146,13 +149,16 @@ Day runs 08:00–16:00 and Night 20:00–04:00. The hours between are Neutral.
 A match ends 72 Game Clock hours after it starts if no Master has fallen. The Side controlling more Magic Stones then wins; if they are level, the Side with more total HP across its Units; if that is level too, the match is a draw.
 
 **Alignment**:
-Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of Day its ATK, DEF, MP and MDF are 1 higher; at the opposite one they are 1 lower. Speed and Move are never changed by Alignment. A Master's Alignment also changes its Side's Mana Income, since that follows its MP.
-
+Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of Day its ATK, DEF, MP and MDF are 1 higher; at the opposite one they are 1 lower. Speed and Move are never changed by Alignment. 
 ## Turn structure
 
+**Turn**:
+Everything one Unit does between becoming active and **End Turn**. It may Move any number of times, spending one pool of Move Points, and make at most one **Act** (use its Ability) and, for a Master, at most one **Summon**, in any order (move, Act, move again). A Move can be undone until the next Act or Summon; an Act or Summon commits everything before it. A turn that ends with nothing done is a **Wait**.
+_Avoid_: Action, Command menu
+
 **Command**:
-What a Unit does after it Moves, or after it chooses not to: Wait, **Act** (use its Ability; the button shows the Ability's label: Attack, Heal, Buff or Debuff) or Summon. The player chooses Facing only for Wait. Acting turns the Unit to face where it aimed (except a Burst, aimed at its own hex), and Summon turns the Master toward the summoned hex.
-_Avoid_: Action (when meaning a menu choice), Attack and Magic (as Commands: since one Ability per Unit there is only Act)
+An Act or a Summon: a step of a Turn that commits it. Acting turns the Unit to face where it aimed (except a Burst, aimed at its own hex), and Summon turns the Master toward the summoned hex. The Unit ends its Turn facing the way its last step left it, which the player may change freely before End Turn.
+_Avoid_: Attack and Magic (as Commands: since one Ability per Unit there is only Act)
 
 **Ability**:
 The one thing a Unit does when it Acts; every Unit has exactly one, shared from a library (editing one changes every Unit that uses it). It has a range (a maximum only, with no minimum), an area, an effect, and for damage a **power**: physical (ATK against DEF; Strike, Shot and Lob are the plain ones) or magical (MP against MDF). It also has a **label**, the Act button's name: Attack, Heal, Buff or Debuff. A Unit may give its Ability its own name (Harpoon for a Shot, say). Abilities are free: they cost no Mana. Damaging abilities only ever hit enemies and Obstacles, never the user or allies, except a Burst. A damaging Ability may carry **riders**: a Hex and/or Entangle on every enemy Unit it hits (not Obstacles, nor allies a Burst catches, nor a Unit the hit kills). Hex and Entangle are also Abilities of their own (Debuffs, enemy Units only). Heals and Empower hit allies and may include the user. Areas reach 1 hex around the aimed hex (2 for a Burst). Facing is always measured from the attacker's hex, for every Unit an area hits. Abilities have no power of their own: their strength comes only from the user's ATK or MP.
@@ -201,7 +207,7 @@ An effect (an Ability of its own, or a rider on damage) that sets each enemy Uni
 A Buff Ability (Kindle's) that targets one friendly Unit within range 1, the user included, and gives it +3 ATK until its next physical hit. The Unit is then **Empowered**, and shows a golden aura: the bonus counts in the damage previews of its hits, and its next physical hit uses it up. A second Empower before then doesn't stack. It helps only Units that hit with ATK, and can't be given to a Familiar whose ATK is hidden (a Caster, Healer or Support, even when Alignment lifts that ATK to 1), so Kindle can't Empower itself.
 
 **Damage Preview**:
-The exact result of a Command against a target, shown before the Command is confirmed, as a Damage Number over each target.
+The exact result of an Act against a target, shown before it is confirmed, as a Damage Number over each target. Hovering a target the active Unit could reach this turn shows the range of results over every hex it could Act from (such as 7–9), and colours those hexes by Facing Bonus: Front yellow, Flank orange, Back red (yellow too when that hit would still deal 0).
 
 **Damage Number**:
 The floating amount of damage (or healing) a Command does to one target: shown in the Damage Preview, and popped briefly again the moment the hit lands. A target's HP changes at that moment, not when the turn ends; a unit brought to 0 HP fades out then.
@@ -225,7 +231,7 @@ A hex type of its own, never Rough, though it may be under water. A Unit standin
 _Avoid_: Crystal, pedestal
 
 **Stone Heal**:
-Any Unit that starts its turn on a Magic Stone, whoever controls it, heals 1 HP, up to 10. A Stranded Unit takes the Stranded damage first. It is shown as the turn starts: a green glow rises from the Stone and a green Damage Number (1) pops; nothing shows when the Unit was already at full HP.
+Any Unit that starts its turn on a Magic Stone, whoever controls it, heals 1 HP, up to its full HP. A Stranded Unit takes the Stranded damage first. It is shown as the turn starts: a green glow rises from the Stone and a green Damage Number (1) pops; nothing shows when the Unit was already at full HP.
 
 **Capture**:
 A Unit that ends its turn on a Magic Stone gives control of the Stone to its Side. Being Summoned onto a Stone does not count. Control lasts until an enemy Unit Captures it, including while the Stone is under water.
@@ -239,7 +245,7 @@ A neutral map object placed on dry Plain or Rough at the start of a match. No Un
 _Avoid_: Wall, prop, blocker
 
 **Random Map**:
-A map generated from a seed, the same map for the same seed. 16–21 hexes wide and 13–21 tall, with the Masters starting opposite each other (near the SW and NE corners on 40% of maps, at 8 and 2 o'clock on 30%, at 9 and 3 o'clock on 30%, on maps at least 18 wide, as seen from the centre) and everything mirrored through the centre point, so both Sides get the same map. Pits bite into its edges (and sometimes its middle), so each map has its own outline. Every tile touches at least 3 other tiles that aren't Pits, so there are no stray hexes or thin spurs. Its Heights run from 1 (Shallow Water) to 4, with at most 5% of its hexes that aren't Pits at Height 4 (pillars included). It has plateaus at Height 4 with 2-Height cliffs on most sides and steps up on the rest, and on about a quarter of maps a pair of **pillars**: one or two hexes 2 above everything around them, which only Fly reaches. It has 7–12 Magic Stones, each 2–9 hexes from its nearest other Stone, most often 4 or 5 (about a third at 4, a quarter at 5, then fewer the further out, and a few as close as 2 or 3), never on the map's edge (next to a missing hex or a Pit), with at least a third of them on or near the symmetry line (about as far from one Master as from the other). About one Stone in five (the centre one included) sits in Shallow Water, at most a third of them, so only Units that Wade, Swim or Fly can take it; every Master can. About two maps in three have an odd number of Stones; those have 1, 3 or 5 exactly on the symmetry line, one of them on the centre hex. It also has 3–10 Obstacles per Side, a random Theme, and always some water, all Shallow, in varying amounts and shapes: one large lake, a few lakes, many small pools, a thin river through the middle with fords, or thin streams, sometimes with a second, smaller kind as well. Every **Water Body** (water hexes joined edge to edge; a ford is land and splits them) is at least 2 hexes, and one holding a Stone at least 3. A walking Unit can always reach the other Master, every dry Stone and every dry hex but the pillars; a wading one can reach every Stone.
+A map generated from a seed, the same map for the same seed. 16–21 hexes wide and 13–21 tall, with the Masters starting opposite each other (near the SW and NE corners on 40% of maps, at 8 and 2 o'clock on 30%, at 9 and 3 o'clock on 30%, on maps at least 18 wide, as seen from the centre) and everything mirrored through the centre point, so both Sides get the same map. Pits bite into its edges (and sometimes its middle), so each map has its own outline. Every tile touches at least 3 other tiles that aren't Pits, so there are no stray hexes or thin spurs. Its Heights run from 1 (Shallow Water) to 3. It has plateaus at Height 3 with 2-Height cliffs on most sides and steps up on the rest. It has 7–12 Magic Stones, each 2–9 hexes from its nearest other Stone, most often 4 or 5 (about a third at 4, a quarter at 5, then fewer the further out, and a few as close as 2 or 3), never on the map's edge (next to a missing hex or a Pit), with at least a third of them on or near the symmetry line (about as far from one Master as from the other). About one Stone in five (the centre one included) sits in Shallow Water, at most a third of them, so only Units that Wade, Swim or Fly can take it; every Master can. About two maps in three have an odd number of Stones; those have 1, 3 or 5 exactly on the symmetry line, one of them on the centre hex. It also has 3–10 Obstacles per Side, a random Theme, and always some water, all Shallow, in varying amounts and shapes: one large lake, a few lakes, many small pools, a thin river through the middle with fords, or thin streams, sometimes with a second, smaller kind as well. Every **Water Body** (water hexes joined edge to edge; a ford is land and splits them) is at least 2 hexes, and one holding a Stone at least 3. On 30% of maps each Side starts controlling the Stone nearest its Master, on 20% the nearest two, and on the rest none; Stones on the symmetry line never count as nearest. A walking Unit can always reach the other Master, every dry Stone and every dry hex; a wading one can reach every Stone.
 _Avoid_: Procedural map, generated level
 
 **Theme**:
@@ -254,13 +260,13 @@ The hexes next to a Unit that the Unit itself could move into and that are at mo
 A Side's resource for summoning. Abilities are free, so Mana only pays for Summons (and Upkeep comes out of Income). It is gained at the start of every Game Clock hour.
 
 **Mana Income**:
-What a Side gains each hour: 2 × (2 + Magic Stones controlled) × Master MP (with Alignment, at the Time of Day of that hour mark), minus the Upkeep of its Familiars. Mana never drops below 0 or rises above 120.
+What a Side gains each hour: 2 × (2 + Magic Stones controlled) × Master MANA, minus the Upkeep of its Familiars when Upkeep is on. Mana never drops below 0 or rises above 120.
 
 **Cost**:
 The Mana needed to Summon a Familiar: a multiple of 8, from 16 to 88; each Element has exactly one Familiar at each Cost. It reflects the Familiar's power: its stats (Move most of all), Fly and its Ability (a ranged physical one, or a magical one by its shape), priced from a reference set of Familiars treated as balanced.
 
 **Upkeep**:
-A Familiar's hourly drain on its Side's Mana Income. It is always its Cost ÷ 8.
+A Familiar's hourly drain on its Side's Mana Income, its Cost ÷ 8. Switched off by default (and always off in Online Matches); it can be switched back on for testing, and is expected to be removed.
 
 **Army Value**:
 The total Cost of a Side's Familiars on the map, each Signature copy counted in full; the Master doesn't count. Shown under each Master's portrait.
