@@ -1,3 +1,7 @@
+---
+status: superseded by ADR-0003
+---
+
 # Turns of several steps, ending at End Turn
 
 A Turn used to be one atomic record: a move, then one Command (Wait, Act or Summon). It is now a list of steps: any number of moves drawn from one pool of Move Points, at most one Act, and for a Master at most one Summon, in any order. Then End Turn records the Facing the player chose. We made this change so Units can move in, hit and step back out, and so a Master can Summon and attack on the same turn, all without a command menu. The rules expose the steps on their own (`applyStep`, `endTurn`), and `applyTurn` plays a whole recorded Turn. Replays and Online Matches store whole Turns. Online, the steps a player has committed (everything up to their last Act or Summon) are also sent as they happen.
