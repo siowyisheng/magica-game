@@ -16,3 +16,8 @@ services:
         sync: false
       - key: DATABASE_AUTH_TOKEN
         sync: false
+      # the Feedback form's email (server/feedback.ts): set both in the Render dashboard
+      - key: RESEND_API_KEY
+        sync: false
+      - key: FEEDBACK_TO
+        sync: false

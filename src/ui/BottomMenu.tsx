@@ -8,6 +8,7 @@ import { useOnline } from '../online/session';
 import { useAudio } from '../audio';
 import { listMaps } from '../maps/library';
 import { fromMapDef, useEditor } from '../editor/editorStore';
+import { FeedbackDialog } from './Feedback';
 
 const DEV_KEY = 'magica.dev';
 
@@ -66,6 +67,7 @@ export function BottomMenu() {
   const dev = useCodes((s) => s.dev);
   const g = useGame.getState;
   const [open, setOpen] = useState<'settings' | 'code' | null>(null);
+  const [feedback, setFeedback] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
   const gearRef = useRef<HTMLButtonElement>(null);
   const codeRef = useRef<HTMLDivElement>(null);
@@ -74,6 +76,7 @@ export function BottomMenu() {
   useDismiss(open === 'code', () => setOpen(null), codeRef, codeBtnRef);
   return (
     <div className="bottom-menu">
+      {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
       {open === 'settings' && (
         <div className="menu-pop window" ref={settingsRef}>
           <Settings />
@@ -106,6 +109,9 @@ export function BottomMenu() {
         </button>
         <button className="menu-btn" onClick={() => g().setScreen('replays')}>
           Watch Replay
+        </button>
+        <button className="menu-btn" onClick={() => setFeedback(true)} title="Tell the game's maker about a bug or an idea">
+          Feedback
         </button>
         <button className={`menu-btn ${open === 'code' ? 'on' : ''}`} ref={codeBtnRef} onClick={() => setOpen(open === 'code' ? null : 'code')}>
           Code

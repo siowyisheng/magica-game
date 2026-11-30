@@ -9,13 +9,15 @@
 //   POST /api/reports {playerId,key,report} → {status}
 //   POST /api/history {playerId,key}      → {matches}
 //   POST /api/replay {playerId,key,gameId} → {report}
+//   POST /api/feedback {kind,message,replyTo?,meta?,replay?} → {ok, emailed}
 // WebSocket /ws?playerId=&key=: {t:'join',gameId} then {t:'signal',data} both ways.
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { addGame, addPlayer, addReport, gamesOf, getGame, getPlayer, renamePlayer, reportsOf, seatJoiner, type Db } from './db';
+import { addFeedback, addGame, addPlayer, addReport, gamesOf, getGame, getPlayer, markFeedbackEmailed, renamePlayer, reportsOf, seatJoiner, type Db } from './db';
+import { FEEDBACK_KINDS, feedbackEmail, type Mailer } from './feedback';
 import { comparisonKey, resultStatus, type MatchReport } from '../src/online/report';
 import type { ClientMsg, ServerMsg } from '../src/online/protocol';
 
@@ -43,9 +45,28 @@ export interface Options {
   db: Db;
   /** Clock (tests move it). */
   now?: () => number;
+  /** Sends a feedback email (none: feedback is only stored). */
+  mailer?: Mailer | null;
 }
 
-export function createApp({ db, now = Date.now }: Options): Server {
+/** Feedback messages one address may send in FEEDBACK_WINDOW_MS. */
+const FEEDBACK_PER_WINDOW = 3;
+const FEEDBACK_WINDOW_MS = 10 * 60_000;
+const FEEDBACK_MAX = 4000;
+/** Largest Replay attached to feedback (as JSON). */
+const FEEDBACK_REPLAY_MAX = 900_000;
+
+export function createApp({ db, now = Date.now, mailer = null }: Options): Server {
+  const feedbackHits = new Map<string, number[]>();
+  /** True when this address has sent its share of feedback lately (and counts this one if not). */
+  const feedbackLimited = (ip: string) => {
+    const t = now();
+    const recent = (feedbackHits.get(ip) ?? []).filter((at) => t - at < FEEDBACK_WINDOW_MS);
+    if (recent.length >= FEEDBACK_PER_WINDOW) return true;
+    feedbackHits.set(ip, [...recent, t]);
+    if (feedbackHits.size > 10_000) feedbackHits.clear();
+    return false;
+  };
   const hits = new Map<string, { at: number; n: number }>();
   const limited = (ip: string) => {
     const t = now();
@@ -66,8 +87,29 @@ export function createApp({ db, now = Date.now }: Options): Server {
     return p;
   };
 
-  const routes: Record<string, (body: Record<string, unknown>) => Promise<unknown>> = {
+  const routes: Record<string, (body: Record<string, unknown>, ip?: string) => Promise<unknown>> = {
     'GET /api/health': async () => ({ ok: true }),
+    'POST /api/feedback': async (body, ip) => {
+      const kind = typeof body.kind === 'string' && (FEEDBACK_KINDS as readonly string[]).includes(body.kind) ? body.kind : 'other';
+      const message = typeof body.message === 'string' ? body.message.trim() : '';
+      if (!message) throw new HttpError(400, 'write something first');
+      if (message.length > FEEDBACK_MAX) throw new HttpError(413, `at most ${FEEDBACK_MAX} characters`);
+      const replyTo = typeof body.replyTo === 'string' && /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/.test(body.replyTo.trim()) ? body.replyTo.trim() : null;
+      const meta = body.meta && typeof body.meta === 'object' ? JSON.stringify(body.meta).slice(0, 2000) : null;
+      const replay = typeof body.replay === 'string' && body.replay.length <= FEEDBACK_REPLAY_MAX ? body.replay : null;
+      if (feedbackLimited(ip!)) throw new HttpError(429, 'thanks! that’s plenty for now: try again in a few minutes');
+      const id = await addFeedback(db, { kind, message, replyTo, meta, replay: replay ? gzipSync(replay) : null, ipHash: sha(ip!).slice(0, 16) }, now());
+      let emailed = false;
+      if (mailer) {
+        try {
+          emailed = await mailer(feedbackEmail({ id, kind, message, replyTo, meta, replay }));
+          if (emailed) await markFeedbackEmailed(db, id);
+        } catch (e) {
+          console.error('feedback email failed', e);
+        }
+      }
+      return { ok: true, emailed };
+    },
     'POST /api/register': async (body) => {
       const playerId = `p_${randomBytes(9).toString('base64url')}`;
       const key = randomBytes(24).toString('base64url');
@@ -195,7 +237,7 @@ export function createApp({ db, now = Date.now }: Options): Server {
     if (!route) return send(res, 404, { error: 'not found' });
     try {
       const body = req.method === 'POST' ? await readBody(req) : {};
-      send(res, 200, await route(body));
+      send(res, 200, await route(body, ip));
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
       if (status === 500) console.error(e);

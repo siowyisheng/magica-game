@@ -86,3 +86,46 @@ export async function history(id: Identity): Promise<HistoryEntry[]> {
 export async function fetchReport(id: Identity, gameId: string): Promise<MatchReport> {
   return (await call<{ report: MatchReport }>('/api/replay', { playerId: id.playerId, key: id.key, gameId })).report;
 }
+
+export type FeedbackKind = 'bug' | 'idea' | 'other';
+export interface Feedback {
+  kind: FeedbackKind;
+  message: string;
+  replyTo?: string;
+  meta?: Record<string, unknown>;
+  /** An exported Replay (JSON), for a bug. */
+  replay?: string;
+}
+
+/** How long sending keeps trying while the server wakes up. */
+const WAKE_TRIES_MS = 60_000;
+
+/**
+ * Send feedback to the server, which keeps it and emails it. A sleeping server takes a
+ * while to start: until it answers, keep trying (calling `onWaking` once) for up to a
+ * minute. A refusal (too long, too many) is not retried.
+ */
+export async function sendFeedback(f: Feedback, onWaking?: () => void): Promise<void> {
+  const until = Date.now() + WAKE_TRIES_MS;
+  let warned = false;
+  for (;;) {
+    let res: Response | null = null;
+    try {
+      res = await fetch(SERVER_URL + '/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(f) });
+    } catch {
+      res = null;
+    }
+    // a 502/503 or no answer at all: the server is (re)starting
+    if (res && res.status < 500) {
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error ?? `server error ${res.status}`);
+      return;
+    }
+    if (Date.now() > until) throw new Error('the server didn’t answer: try again in a minute');
+    if (!warned) {
+      warned = true;
+      onWaking?.();
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+}

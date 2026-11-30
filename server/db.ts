@@ -16,6 +16,8 @@ export async function openDb(url = process.env.DATABASE_URL ?? 'file:magica.db',
       `CREATE TABLE IF NOT EXISTS games (id TEXT PRIMARY KEY, creator TEXT NOT NULL, joiner TEXT, green TEXT, seed INTEGER NOT NULL, created INTEGER NOT NULL)`,
       // body: the gzipped report; NULL when it is identical to the other player's (stored once)
       `CREATE TABLE IF NOT EXISTS reports (game_id TEXT NOT NULL, player_id TEXT NOT NULL, compare_key TEXT NOT NULL, body BLOB, submitted INTEGER NOT NULL, PRIMARY KEY (game_id, player_id))`,
+      // feedback from the game's Feedback form, kept whether or not its email went out
+      `CREATE TABLE IF NOT EXISTS feedback (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, message TEXT NOT NULL, reply_to TEXT, meta TEXT, replay BLOB, ip_hash TEXT, created INTEGER NOT NULL, emailed INTEGER NOT NULL DEFAULT 0)`,
       `CREATE INDEX IF NOT EXISTS games_creator ON games (creator)`,
       `CREATE INDEX IF NOT EXISTS games_joiner ON games (joiner)`,
     ],
@@ -95,4 +97,28 @@ export async function addReport(db: Db, gameId: string, playerId: string, compar
     args: [gameId, playerId, compareKey, body, at],
   });
   return r.rowsAffected === 1;
+}
+
+export interface FeedbackRow {
+  kind: string;
+  message: string;
+  replyTo: string | null;
+  meta: string | null;
+  /** The gzipped Replay JSON, if one was attached. */
+  replay: Uint8Array | null;
+  ipHash: string;
+}
+
+/** Keep a feedback message; returns its id. */
+export async function addFeedback(db: Db, f: FeedbackRow, at = Date.now()): Promise<number> {
+  const r = await db.client.execute({
+    sql: 'INSERT INTO feedback (kind, message, reply_to, meta, replay, ip_hash, created) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    args: [f.kind, f.message, f.replyTo, f.meta, f.replay, f.ipHash, at],
+  });
+  return Number(r.lastInsertRowid);
+}
+
+/** Note that a feedback message's email went out. */
+export async function markFeedbackEmailed(db: Db, id: number): Promise<void> {
+  await db.client.execute({ sql: 'UPDATE feedback SET emailed = 1 WHERE id = ?', args: [id] });
 }

@@ -667,3 +667,9 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 @keyframes spend-pulse { from { opacity: 0.55; } to { opacity: 1; } }
 .hud-loss.spend { color: #cfe8ff; -webkit-text-stroke: 4px #000a1a; font-size: 15px; animation: none; opacity: 1; }
+
+/* the Feedback window */
+.feedback { width: 380px; display: flex; flex-direction: column; gap: 6px; }
+.feedback textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.feedback input[type='email'] { width: 100%; box-sizing: border-box; margin-top: 2px; }
+.feedback .right { text-align: right; }
