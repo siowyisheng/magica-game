@@ -75,7 +75,8 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
       }
       case 'summon':
         cues.push({ at: s.t0, sfx: { name: 'summonCharge' } });
-        cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.fadeStart, sfx: { name: 'summonAppear', element: kindOf(s.summonKind).element } });
+        cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.formStart, sfx: { name: 'summonAppear', element: kindOf(s.summonKind).element } });
+        cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.land, sfx: { name: 'summonLand', grade: s.grade } });
         break;
       case 'capture':
         cues.push({ at: s.t0 + (s.t1 - s.t0) * (s.from === null ? 0.45 : 0.5), sfx: { name: 'capture', mine: viewer === null ? true : s.side === viewer, flip: s.from !== null } });

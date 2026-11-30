@@ -3,7 +3,8 @@
 // Setup, the in-match Loadouts view and the Loadout builder.
 
 import { useState } from 'react';
-import { ELEMENTS, FAMILIARS, signatureStatOf, type SideId } from '../rules';
+import { ELEMENTS, FAMILIARS, gradeOf, signatureStatOf, type SideId } from '../rules';
+import { GradeBadge } from './Grade';
 import { ELEMENT_COLORS, unitIconUrl } from '../render/sprites';
 import { ClassIcon, Icon } from './icons';
 import { STAT_NAME } from './Stats';
@@ -83,7 +84,7 @@ export function LoadoutStrip({
                   key={s.id}
                   role={onToggle ? 'button' : undefined}
                   className={`loadout-tile ${inSet(s.id) ? 'in' : 'out'} ${sig ? 'sig' : ''} ${onToggle ? 'clickable' : ''}`}
-                  title={`${s.name} · ${s.cost}◆${sig ? ` · Signature (+1 ${STAT_NAME[signatureStatOf(s)]})` : ''}${inSet(s.id) ? '' : ' · not in this Loadout'}`}
+                  title={`${s.name} · Grade ${gradeOf(s)} · ${s.cost}◆${sig ? ` · Signature (+1 ${STAT_NAME[signatureStatOf(s)]})` : ''}${inSet(s.id) ? '' : ' · not in this Loadout'}`}
                   style={{ background: `${ELEMENT_COLORS[e]}${inSet(s.id) ? '30' : '10'}` }}
                   onClick={onToggle ? () => onToggle(s.id) : undefined}
                   onContextMenu={
@@ -98,6 +99,9 @@ export function LoadoutStrip({
                   onMouseLeave={onHover ? () => onHover(null) : undefined}
                 >
                   <img src={unitIconUrl(s.id, side)} alt="" />
+                  <span className="grade">
+                    <GradeBadge grade={gradeOf(s)!} element={s.element} size={big ? 18 : 13} />
+                  </span>
                   <span className="cls">
                     <ClassIcon kind={s} size={big ? 12 : 9} />
                   </span>

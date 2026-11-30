@@ -1,4 +1,5 @@
-import { abilityDisplayName, alignmentBonus, classOf, CLASS_NAME, kindOf, SIGNATURE_LIMIT, signatureStatOf, type SideId } from '../rules';
+import { abilityDisplayName, alignmentBonus, classOf, CLASS_NAME, gradeOf, kindOf, SIGNATURE_LIMIT, signatureStatOf, type SideId } from '../rules';
+import { GradeBadge, GradeText } from './Grade';
 import { useGame } from '../store';
 import { SIDE_COLORS } from '../render/sprites';
 import { AnimatedSprite } from './AnimatedSprite';
@@ -17,7 +18,7 @@ export function FamiliarDetail({ kindId, side, signature = false }: { kindId: st
         <AnimatedSprite kind={k.id} side={side} className="sc-sprite" />
         <div>
           <div className="sc-name" style={{ color: SIDE_COLORS[side] }}>
-            {k.name}
+            <GradeBadge grade={gradeOf(k)!} element={k.element} size={22} /> {k.name}
           </div>
           <div className="sc-tags">
             {k.element && <ElementIcon element={k.element} size={18} />}
@@ -28,7 +29,7 @@ export function FamiliarDetail({ kindId, side, signature = false }: { kindId: st
             <ClassIcon kind={k} size={16} /> {CLASS_NAME[classOf(k)]}
           </div>
           <div>
-            Cost <b>{k.cost}</b>◆ · Upkeep <b>{k.cost / 8}</b>
+            <GradeText grade={gradeOf(k)!} element={k.element} /> <span className="muted">· Cost {k.cost}◆{match.upkeep ? ` · Upkeep ${k.cost / 8}` : ''}</span>
           </div>
           {signature && (
             <div className="sc-sig">

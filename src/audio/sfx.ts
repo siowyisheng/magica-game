@@ -26,6 +26,8 @@ export type Sfx =
   | { name: 'summonCharge' }
   | { name: 'summonAppear'; element: Element | null }
   | { name: 'capture'; mine: boolean; flip?: boolean }
+  /** A summoned Familiar lands: a deep boom and a chime, heavier the higher its Grade. */
+  | { name: 'summonLand'; grade: number }
   /** A bow drawn back (`ms`: how long the draw lasts). */
   | { name: 'draw'; ms: number }
   /** Power gathering for a spell or a Burst: a rising shimmer in the Element's key. */
@@ -186,6 +188,13 @@ export function playSfx(ctx: Ctx, out: AudioNode, s: Sfx, t: number): void {
         bell(t + 0.22, 12, 0.06);
       } else bell(t, 0, 0.08);
       tone(ctx, out, { freq: midiToHz(48), type: 'sine', t, dur: 0.1, gain: 0.07, attack: 0.02, release: 0.8 });
+      return;
+    }
+    case 'summonLand': {
+      const w = 0.6 + 0.4 * (s.grade / 10);
+      tone(ctx, out, { freq: 70 - s.grade * 2, freqEnd: 40, type: 'sine', t, dur: 0.25, gain: 0.16 * w, attack: 0.005, release: 0.5 });
+      noise(ctx, out, { t, dur: 0.12, gain: 0.08 * w, filter: 'lowpass', freq: 600, freqEnd: 150, release: 0.2 });
+      for (const [i, m] of [72, 79, 84].entries()) tone(ctx, out, { freq: midiToHz(m), type: 'sine', t: t + 0.04 + i * 0.04, dur: 0.04, gain: 0.05 * w, release: 1.1 });
       return;
     }
     case 'draw': {

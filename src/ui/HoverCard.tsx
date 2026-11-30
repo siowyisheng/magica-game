@@ -10,6 +10,7 @@ import {
   classOf,
   CLASS_NAME,
   formatClock,
+  gradeOf,
   isSignature,
   kindOf,
   maxHpOf,
@@ -22,6 +23,7 @@ import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
 import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
 import { SignatureStar } from './LoadoutView';
 import { FamiliarDetail } from './FamiliarCard';
+import { GradeBadge, GradeText } from './Grade';
 
 /** A Familiar hovered in a Master's Loadout (outside the map). */
 export const useLoadoutHover = create<{ kind: { id: string; side: SideId; signature: boolean } | null }>(() => ({ kind: null }));
@@ -91,7 +93,7 @@ export function UnitCard({ unitId }: { unitId: number }) {
   return (
     <div className="window summon-card">
       <div className="title" style={{ color: SIDE_COLORS[u.side] }}>
-        {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
+        {gradeOf(k) !== null && <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} />} {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
         {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
         {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}
         {u.signature && (
@@ -128,7 +130,11 @@ export function UnitCard({ unitId }: { unitId: number }) {
       <div className="muted small">
         <ClassIcon kind={k} size={12} /> {k.isMaster ? 'Master' : CLASS_NAME[classOf(k)]} · {abilityDisplayName(k)}: {abilityText(k.ability)}
       </div>
-      {!k.isMaster && <div className="muted small">Cost {k.cost}◆{match.upkeep ? ` · Upkeep ${k.cost / 8}` : ''}</div>}
+      {!k.isMaster && (
+        <div className="small">
+          <GradeText grade={gradeOf(k)!} element={k.element} /> <span className="muted">· Cost {k.cost}◆{match.upkeep ? ` · Upkeep ${k.cost / 8}` : ''}</span>
+        </div>
+      )}
     </div>
   );
 }

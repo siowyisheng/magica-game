@@ -160,6 +160,8 @@ function Settings() {
   const hpBars = useGame((s) => s.hpBars);
   const showPlans = useGame((s) => s.showPlans);
   const setShowPlans = useGame((s) => s.setShowPlans);
+  const showGrades = useGame((s) => s.showGrades);
+  const setShowGrades = useGame((s) => s.setShowGrades);
   const setHpBars = useGame((s) => s.setHpBars);
   const setAi = useGame((s) => s.setAi);
   const aiThink = useGame((s) => s.aiThink);
@@ -169,6 +171,9 @@ function Settings() {
   return (
     <div className="settings">
       <div className="title">Settings</div>
+      <label title="A badge by each Familiar with its Grade (1–10), in its Element's style">
+        <input type="checkbox" checked={showGrades} onChange={(e) => setShowGrades(e.target.checked)} /> Show Grade on Units
+      </label>
       <label title="Show what each AI Side is trying to do: its Posture, Front, summon Needs and Reserve">
         <input type="checkbox" checked={showPlans} onChange={(e) => setShowPlans(e.target.checked)} /> Show AI plans
       </label>
