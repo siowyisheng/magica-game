@@ -64,6 +64,9 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
       case 'burst':
         cues.push({ at: s.t0, sfx: { name: 'cast', element: s.element, heal: false } });
         break;
+      case 'windup':
+        cues.push({ at: s.t0, sfx: s.style === 'draw' ? { name: 'draw', ms: s.t1 - s.t0 } : { name: 'charge', element: s.element, heal: s.heal, ms: s.t1 - s.t0 } });
+        break;
       case 'hit': {
         const magic = action.command.type === 'act' && !isPhysical(actorKind.ability);
         const amount = Math.max(...s.unitIds.map((id) => damageTo.get(id) ?? 0));
@@ -84,7 +87,8 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
   const cmd = action.command;
   if (cmd.type === 'act') {
     const ab = actorKind.ability;
-    const moveEnd = anim?.steps.find((s) => s.kind === 'move')?.t1 ?? 0;
+    // after the move, and after the windup when there is one
+    const moveEnd = anim?.steps.find((s) => s.kind === 'windup')?.t1 ?? anim?.steps.find((s) => s.kind === 'move')?.t1 ?? 0;
     if (ab?.kind === 'water') cues.push({ at: moveEnd, sfx: { name: 'water', rise: ab.delta > 0 } });
     if ((ab?.kind === 'heal' || ab?.kind === 'empower') && !anim?.steps.some((s) => s.kind === 'projectile')) {
       cues.push({ at: moveEnd, sfx: { name: 'cast', element: actorKind.element, heal: true } });

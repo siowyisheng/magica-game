@@ -849,6 +849,19 @@ function sampleFlight(match: MatchState, path: Hex[], elapsed: number, total: nu
 
 const shadowGeo = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2);
 
+/** The glow of a Master summoning. */
+const GLOW_SUMMON = new THREE.Color('#fff3b0');
+const HEAL_LIGHT = '#7dffa0';
+const MAGIC_LIGHT = '#c9b8f0';
+/** The colour a windup gathers: green for a heal or Empower, else the caster's Element (a soft violet without one). */
+function windupColor(st: { element: keyof typeof ELEMENT_COLORS | null; heal: boolean }): THREE.Color {
+  const key = st.heal ? HEAL_LIGHT : st.element ? ELEMENT_COLORS[st.element] : MAGIC_LIGHT;
+  let c = windupColors.get(key);
+  if (!c) windupColors.set(key, (c = new THREE.Color(key).lerp(new THREE.Color('#ffffff'), 0.3)));
+  return c;
+}
+const windupColors = new Map<string, THREE.Color>();
+
 /** Sprite tints for Alignment: aligned by Day, aligned by Night, and at the opposite Time of Day (dull, dark). */
 const ALIGN_DAY = new THREE.Color('#ffe08a');
 const ALIGN_NIGHT = new THREE.Color('#b8d0ff');
@@ -966,6 +979,7 @@ function UnitView({
     const offset = new THREE.Vector3();
     let flash = 0;
     let glow = 0;
+    let glowColor = GLOW_SUMMON;
     let fade = 0; // KO: fades out from the lethal impact
     // Empowered: from the moment an Empower lands until the unit's Attack hits
     let empowered = !!unit.empowered;
@@ -1006,6 +1020,28 @@ function UnitView({
             p < approachEnd ? reach * easeInOut(p / approachEnd) : p < backStart ? reach : reach * (1 - easeInOut((p - backStart) / (1 - backStart)));
           offset.addScaledVector(dir, d);
           glow = p < approachEnd ? p / approachEnd : p < backStart ? 1 : 1 - (p - backStart) / (1 - backStart);
+        } else if (st.kind === 'windup' && st.unitId === unit.id && t >= st.t0 && t <= st.t1) {
+          const p = (t - st.t0) / (st.t1 - st.t0);
+          if (st.style === 'draw') {
+            // pull back from the target and hold at full draw, a slight tremble before loosing
+            const a = worldAt(match, st.from);
+            const dir = worldAt(match, st.target).sub(a).setY(0).normalize();
+            const k = easeInOut(Math.min(1, p / 0.75));
+            offset.addScaledVector(dir, -0.22 * k);
+            offset.y += 0.05 * k;
+            if (p > 0.75) offset.x += Math.sin(t * 0.9) * 0.012;
+          } else if (st.style === 'cast') {
+            // rise a little as the light gathers
+            offset.y += 0.14 * easeInOut(p);
+            glow = 0.85 * p * p;
+            glowColor = windupColor(st);
+          } else {
+            // crouch, gathering, before the Burst goes off
+            offset.y -= 0.1 * easeInOut(p);
+            offset.x += p > 0.6 ? Math.sin(t * 0.8) * 0.015 : 0;
+            glow = 0.9 * p;
+            glowColor = windupColor(st);
+          }
         } else if (st.kind === 'nudge' && st.unitId === unit.id && t >= st.t0 && t <= st.t1) {
           // a friend walked through: slide aside, then back
           const p = (t - st.t0) / (st.t1 - st.t0);
@@ -1065,7 +1101,7 @@ function UnitView({
           bodyMat.current.color.lerp(al === 'day' ? ALIGN_DAY : ALIGN_NIGHT, 0.22 + 0.18 * pulse).multiplyScalar(1 + 0.18 * pulse);
         } else if (bonus < 0) bodyMat.current.color.multiply(ALIGN_OFF);
       }
-      if (glow > 0) bodyMat.current.color.lerp(new THREE.Color('#fff3b0'), 0.5 * glow).multiplyScalar(1 + 0.9 * glow);
+      if (glow > 0) bodyMat.current.color.lerp(glowColor, 0.5 * glow).multiplyScalar(1 + 0.9 * glow);
       const frame = idleFrameAt(now, (unit.id * 1.37) % 4);
       let shown = facing;
       if (heading !== null) shown = facingForHeading(heading);
@@ -1332,6 +1368,61 @@ function BurstFx({ step }: { step: Extract<AnimStep, { kind: 'burst' }> }) {
   );
 }
 
+/**
+ * A spell's windup: a ball of light gathering in front of the caster (toward its target);
+ * a Burst's: a ring of light closing in on it from beyond its reach.
+ */
+function WindupFx({ step }: { step: Extract<AnimStep, { kind: 'windup' }> }) {
+  const match = useGame((s) => s.match);
+  const orb = useRef<THREE.Sprite>(null);
+  const orbMat = useRef<THREE.SpriteMaterial>(null);
+  const ring = useRef<THREE.Mesh>(null);
+  const ringMat = useRef<THREE.MeshBasicMaterial>(null);
+  const at = useMemo(() => {
+    const a = worldAt(match, step.from);
+    const toward = worldAt(match, step.target).sub(a).setY(0);
+    if (toward.lengthSq() > 1e-6) a.addScaledVector(toward.normalize(), 0.3);
+    return a;
+  }, [match, step.from, step.target]);
+  const centre = useMemo(() => worldAt(match, step.from), [match, step.from]);
+  const color = useMemo(() => windupColor(step), [step]);
+  useFrame(() => {
+    const anim = useGame.getState().anim;
+    if (!anim) return;
+    const t = animElapsed(anim);
+    const p = (t - step.t0) / (step.t1 - step.t0);
+    const on = p >= 0 && p <= 1;
+    if (orb.current && orbMat.current) {
+      orb.current.visible = on && step.style === 'cast';
+      if (orb.current.visible) {
+        const sc = 0.15 + 0.75 * easeOut(p) + 0.06 * Math.sin(t * 0.06);
+        orb.current.scale.set(sc, sc, 1);
+        orbMat.current.opacity = Math.min(1, p * 1.6);
+      }
+    }
+    if (ring.current && ringMat.current) {
+      ring.current.visible = on && step.style === 'gather';
+      if (ring.current.visible) {
+        const r = 2.4 - 1.9 * easeIn(p);
+        ring.current.scale.set(r, r, r);
+        ringMat.current.opacity = 0.25 + 0.7 * p;
+      }
+    }
+  });
+  if (step.style === 'draw') return null;
+  return (
+    <>
+      <sprite ref={orb} visible={false} position={[at.x, at.y + 0.75, at.z]} raycast={() => null} renderOrder={21}>
+        <spriteMaterial ref={orbMat} map={lightTex} color={color} transparent opacity={0} blending={THREE.AdditiveBlending} depthTest={false} depthWrite={false} />
+      </sprite>
+      <mesh ref={ring} visible={false} position={[centre.x, centre.y + 0.08, centre.z]} rotation={[-Math.PI / 2, 0, 0]} raycast={() => null} renderOrder={20}>
+        <ringGeometry args={[0.86, 1, 48]} />
+        <meshBasicMaterial ref={ringMat} color={color} transparent opacity={0} depthTest={false} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+    </>
+  );
+}
+
 function EmpowerStep({ step }: { step: Extract<AnimStep, { kind: 'empower' }> }) {
   const match = useGame((s) => s.match);
   const from = useMemo(() => worldAt(match, step.from), [match, step.from]);
@@ -1357,6 +1448,8 @@ function Projectiles() {
           <SummonFx key={`${anim.start}:${i}`} step={st} />
         ) : st.kind === 'burst' ? (
           <BurstFx key={`${anim.start}:${i}`} step={st} />
+        ) : st.kind === 'windup' ? (
+          <WindupFx key={`${anim.start}:${i}`} step={st} />
         ) : st.kind === 'empower' ? (
           <EmpowerStep key={`${anim.start}:${i}`} step={st} />
         ) : st.kind === 'stoneHeal' ? (

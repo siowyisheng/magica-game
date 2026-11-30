@@ -26,6 +26,10 @@ export type Sfx =
   | { name: 'summonCharge' }
   | { name: 'summonAppear'; element: Element | null }
   | { name: 'capture'; mine: boolean; flip?: boolean }
+  /** A bow drawn back (`ms`: how long the draw lasts). */
+  | { name: 'draw'; ms: number }
+  /** Power gathering for a spell or a Burst: a rising shimmer in the Element's key. */
+  | { name: 'charge'; element: Element | null; heal: boolean; ms: number }
   | { name: 'water'; rise: boolean }
   | { name: 'hour' }
   | { name: 'yourTurn' }
@@ -182,6 +186,20 @@ export function playSfx(ctx: Ctx, out: AudioNode, s: Sfx, t: number): void {
         bell(t + 0.22, 12, 0.06);
       } else bell(t, 0, 0.08);
       tone(ctx, out, { freq: midiToHz(48), type: 'sine', t, dur: 0.1, gain: 0.07, attack: 0.02, release: 0.8 });
+      return;
+    }
+    case 'draw': {
+      // the string creaking back: a narrow noise rising in pitch
+      const d = s.ms / 1000;
+      noise(ctx, out, { t, dur: d, gain: 0.035, filter: 'bandpass', freq: 500, freqEnd: 1400, q: 6, attack: d * 0.6, release: 0.05 });
+      return;
+    }
+    case 'charge': {
+      // a soft rising tone with a shimmer over it, in the Element's key (a heal sits higher)
+      const d = s.ms / 1000;
+      const root = s.heal ? 79 : s.element ? ELEMENT_ROOT[s.element] : 72;
+      tone(ctx, out, { freq: midiToHz(root - 12), freqEnd: midiToHz(root), type: 'sine', t, dur: d, gain: 0.05, attack: d * 0.8, release: 0.1 });
+      noise(ctx, out, { t, dur: d, gain: 0.02, filter: 'bandpass', freq: 2000, freqEnd: 5000, q: 2, attack: d * 0.8, release: 0.1 });
       return;
     }
     case 'water':
