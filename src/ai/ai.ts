@@ -33,8 +33,8 @@ import {
   activeUnit,
   alignmentBonus,
   ALIGN_STAT,
-  applyStep,
   draftSteps,
+  facingAfterCommand,
   canSummonAt,
   isSignature,
   summonableKinds,
@@ -245,15 +245,8 @@ interface Candidate {
   safety?: number;
   /** A Master surely killed before its next turn there. */
   doomed?: boolean;
-  /** Bookkeeping for the moves built on it: its position value, Turn Delay, the enemies it takes out, its Command. */
-  pos?: number;
-  delay?: number;
-  gone?: Set<number>;
+  /** Its Command (Wait for none). */
   command?: Command;
-  /** A Master's Act and Summon together. */
-  combo?: boolean;
-  /** Built on another candidate by moving again after its Command. */
-  followUp?: boolean;
 }
 
 /**
@@ -689,8 +682,9 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
    * side is ahead), convex over its whole HP. `blocked`: first-round damage a Familiar
    * summoned beside it would block.
    */
-  const safetyAt = (h: Hex, delay: number, gone: Set<number>, blocked = 0): { facing: Dir; safety: number; doomed: boolean } => {
-    const best = bestFacing(h, delay, gone);
+  const safetyAt = (h: Hex, delay: number, gone: Set<number>, blocked = 0, forced?: Dir): { facing: Dir; safety: number; doomed: boolean } => {
+    // an Act or Summon turns it to its target: then that Facing, else the safest
+    const best = forced === undefined ? bestFacing(h, delay, gone) : { facing: forced, threat: threatAt(h, forced, delay, gone) };
     const facing = best.facing;
     const threat = Math.max(0, best.threat - blocked);
     const v = unitValue(me);
@@ -716,8 +710,6 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
     }
     return { facing, safety, doomed };
   };
-  /** Each destination's value to stand on (position less safety), from its Wait candidate. */
-  const station = new Map<string, number>();
 
   for (const dest of dests) {
     const pos = positionalScore(dest);
@@ -840,70 +832,11 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
         const t0 = threatAt(dest, command.dir, delay, gone);
         if (t0 >= me.hp) blocked = blockedBy(dest, command.dir, delay, gone, command.kind, neighbor(dest, command.dir));
       }
-      // Facing is chosen freely at End Turn: the safest one
-      const at = safetyAt(dest, delay, gone, blocked);
+      // a Wait faces the safest way; an Act or Summon faces its target
+      const forced = command.type === 'wait' ? undefined : facingAfterCommand(state, me.id, dest, command, me.facing);
+      const at = safetyAt(dest, delay, gone, blocked, forced);
       score -= at.safety;
-      if (command.type === 'wait') station.set(hexKey(dest), pos - at.safety);
-      candidates.push({ action: { unitId: me.id, steps: draftSteps(state, draft), facing: at.facing }, end: dest, score, safety: at.safety, doomed: at.doomed, pos, delay, gone, command });
-    }
-  }
-
-  // A Master may Summon and Act in the same Turn: the best of each from the same hex, together.
-  if (kind.isMaster) {
-    const byDest = new Map<string, { act?: Candidate; summon?: Candidate; wait?: Candidate }>();
-    for (const c of candidates) {
-      const k = hexKey(c.end);
-      const e = byDest.get(k) ?? {};
-      const t = c.command!.type;
-      if (t === 'act' && (!e.act || c.score > e.act.score)) e.act = c;
-      if (t === 'summon' && (!e.summon || c.score > e.summon.score)) e.summon = c;
-      if (t === 'wait') e.wait = c;
-      byDest.set(k, e);
-    }
-    for (const { act, summon, wait } of byDest.values()) {
-      if (!act || !summon || !wait) continue;
-      const sCmd = summon.command as Extract<Command, { type: 'summon' }>;
-      const aCmd = act.command as Extract<Command, { type: 'act' }>;
-      // the summon's worth over waiting, less the extra half Base Delay of a second Command
-      const extra = summon.score - wait.score - w.delay * (turnDelay(kind, true, 2) - turnDelay(kind, true, 1));
-      if (extra <= 0) continue;
-      const steps = [...draftSteps(state, { unitId: me.id, to: act.end, command: aCmd }), { type: 'summon' as const, kind: sCmd.kind, dir: sCmd.dir }];
-      candidates.push({ ...act, action: { unitId: me.id, steps, facing: act.action.facing }, score: act.score + extra, command: aCmd, combo: true });
-    }
-  }
-
-  // Moving again after a Command (move in, hit, step back out): the best acting moves try the
-  // spots their remaining Move Points reach, ranked by their value to stand on, the best few
-  // checked with the real Turn Delay and what the hit took off the map.
-  {
-    const acting = candidates.filter((c) => c.command && c.command.type !== 'wait').sort((a, b) => b.score - a.score).slice(0, light ? 3 : 10);
-    for (const c of acting) {
-      let st = state;
-      try {
-        for (const step of c.action.steps) st = applyStep(st, step).state;
-      } catch {
-        continue;
-      }
-      if (st.winner !== null) continue;
-      const after = st.units.find((u) => u.id === me.id);
-      if (!after) continue;
-      const here = station.get(hexKey(c.end));
-      if (here === undefined) continue;
-      const options: { h: Hex; v: number }[] = [];
-      for (const n of reachable(st, after).values()) {
-        if (!n.canEnd || hexEq(n.hex, c.end)) continue;
-        const v = station.get(hexKey(n.hex));
-        if (v !== undefined && v > here) options.push({ h: n.hex, v });
-      }
-      options.sort((a, b) => b.v - a.v);
-      const t = st.turn!;
-      const delay = turnDelay(kind, true, Number(t.acted) + Number(t.summoned));
-      for (const o of options.slice(0, light ? 1 : 3)) {
-        const at = safetyAt(o.h, delay, c.gone ?? new Set());
-        const score = c.score + (c.safety ?? 0) - (c.pos ?? 0) - w.delay * (delay - (c.delay ?? delay)) + positionalScore(o.h) - at.safety;
-        if (score <= c.score) continue;
-        candidates.push({ ...c, action: { unitId: me.id, steps: [...c.action.steps, { type: 'move', to: o.h }], facing: at.facing }, end: o.h, score, safety: at.safety, doomed: at.doomed, followUp: true });
-      }
+      candidates.push({ action: { unitId: me.id, steps: draftSteps(state, draft), facing: at.facing }, end: dest, score, safety: at.safety, doomed: at.doomed, command });
     }
   }
 

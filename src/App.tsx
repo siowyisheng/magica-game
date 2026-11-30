@@ -26,7 +26,7 @@ function PhaseHint() {
   const who = `${u.side === 0 ? 'Green' : 'Red'} ${kindOf(u).name}`;
   const text: Record<string, string> = {
     idle: `${who} is acting…`,
-    turn: `${who}${u.stranded && !match.turn?.moved ? ' (Stranded: move to act)' : ''}: click a yellow hex to move, a red hex to attack, a green one to help · Q / E or the arrows: facing · right-click: undo a move · Space: End Turn`,
+    turn: `${who}${u.stranded && !match.turn?.moved ? ' (Stranded: move to act)' : ''}: click a yellow hex to move, a red hex to attack, a green one to help · any other hex: face it · right-click: undo the move · Space: End Turn`,
     summon: `${who}: click a highlighted hex next to the Master to summon (right-click: cancel)`,
   };
   return <div className="phase-hint">{text[phase.kind]}</div>;
@@ -78,14 +78,20 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const g = useGame.getState();
-      if (g.screen !== 'game' || e.repeat) return;
+      // arrow keys may repeat (holding one runs through a Replay); the rest act once
+      if (g.screen !== 'game' || (e.repeat && !e.code.startsWith('Arrow'))) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (e.code === 'Space') {
         e.preventDefault();
-        // a Replay plays or stops; in a match, Space ends the person's turn
-        if (g.replay) return g.togglePause();
+        // a Replay: Watch ▸ on or off; in a match, Space ends the person's turn
+        if (g.replay) return g.replayTogglePlay();
         return g.endTurn();
+      }
+      if (g.replay && (e.code === 'ArrowRight' || e.code === 'ArrowLeft')) {
+        e.preventDefault();
+        if (e.code === 'ArrowLeft') return g.replayJump(-1);
+        return e.shiftKey ? g.replayStep(1) : g.replayJump(1);
       }
       if (e.code === 'KeyP') return g.togglePause();
       if (e.code === 'KeyQ') return g.rotateFacing(1);

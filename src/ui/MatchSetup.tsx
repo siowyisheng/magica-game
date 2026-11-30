@@ -2,7 +2,7 @@
 // and whether a person or the AI plays it.
 
 import { useState } from 'react';
-import { INCOME_MULTIPLIER, LOADOUT_SIZE, STONE_BASE, MASTERS, type SideId } from '../rules';
+import { INCOME_MULTIPLIER, LOADOUT_SIZE, MASTERS, type SideId } from '../rules';
 import { listMaps, RANDOM_MAP_ID } from '../maps/library';
 import { isPlayable, listLoadouts } from '../loadouts/library';
 import { HideOmittedToggle, LoadoutStrip, useHideOmitted } from './LoadoutView';
@@ -159,7 +159,7 @@ export function MasterInfo({ id }: { id: string }) {
     <div className="master-info">
       <div>
         <b>{k.name}</b> {k.element && <ElementIcon element={k.element} />} {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
-        <span className="muted small"> Mana Income {STONE_BASE * INCOME_MULTIPLIER * (k.stats.mana ?? 0)}/h before Stones</span>
+        <span className="muted small"> Mana Income {INCOME_MULTIPLIER * (k.stats.mana ?? 0)}/h per Stone</span>
       </div>
       <StatGrid stats={k.stats} hide={hiddenStat(k)} />
     </div>

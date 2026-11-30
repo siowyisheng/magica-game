@@ -199,7 +199,7 @@ function Settings() {
         </>
       )}
       <SoundOptions />
-      <div className="muted small">Wheel: zoom · Right-drag: pan · Right-click: undo a move · Space: End Turn · Q / E: turn · P: Pause</div>
+      <div className="muted small">Wheel: zoom · Right-drag or WASD: pan · Click a hex: face it · Right-click: undo the move · Space: End Turn · Q / E: turn · P: Pause</div>
     </div>
   );
 }

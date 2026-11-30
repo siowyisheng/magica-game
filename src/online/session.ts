@@ -18,7 +18,6 @@ import {
   type MatchState,
   type SideId,
   type TurnAction,
-  type Step,
 } from '../rules';
 import { useGame, setLocalSuspended, setOnlineHooks, randomStartClock } from '../store';
 import { createGame, ensureIdentity, history, loadIdentity, submitReport, wake, type Identity } from './api';
@@ -300,8 +299,6 @@ async function receive(m: PeerMsg) {
     }
     case 'turn':
       return receiveTurn(m.n, { action: m.action, ms: m.ms, timeout: m.timeout }, theirs);
-    case 'steps':
-      return receiveSteps(m.n, m.steps, theirs);
     case 'pause':
       return applyPause(theirs);
     case 'resume':
@@ -343,7 +340,7 @@ function beginPlanning(alreadyStarted = false) {
     // a time of day both sides draw from the shared seed; Upkeep stays off online
     startClock: randomStartClock(mulberry32(seed ^ 0x5eed)),
   });
-  setOnlineHooks({ side: get().mySide!, onLocalTurn: localTurn, onLocalSteps: localSteps, onPause: togglePauseOnline, canAct: () => get().stage === 'playing' && !get().pause });
+  setOnlineHooks({ side: get().mySide!, onLocalTurn: localTurn, onPause: togglePauseOnline, canAct: () => get().stage === 'playing' && !get().pause });
   useGame.getState().startOnlineMatch(start, `Online vs ${get().opponent?.name ?? 'opponent'}`);
   set({ stage: 'planning', planningEndsAt: Date.now() + PLANNING_MS, ready: [false, false], turns: [], banks: startBanks(get().time), elapsed: 0 });
   if (alreadyStarted) startPlaying();
@@ -386,26 +383,6 @@ function localTurn(action: TurnAction, timeout = false) {
   send({ t: 'turn', n, action, ms: turn.ms, ...(timeout ? { timeout } : {}) });
 }
 
-/** This player committed steps of the turn in progress: the other player sees them as they happen. */
-function localSteps(steps: Step[]) {
-  send({ t: 'steps', n: get().turns.length, steps });
-}
-
-/** The other player's committed steps of turn `n`, shown as they happen. */
-function receiveSteps(n: number, steps: Step[], from: SideId) {
-  if (n !== get().turns.length || moverSide() !== from) return;
-  const g = useGame.getState();
-  if (g.anim || g.busy) {
-    setTimeout(() => receiveSteps(n, steps, from), 60);
-    return;
-  }
-  // only what extends what is shown already (a stale message is dropped)
-  const have = g.turnSteps;
-  if (steps.length <= have.length || JSON.stringify(steps.slice(0, have.length)) !== JSON.stringify(have)) return;
-  if (validateTurn(g.turnBase, { unitId: g.turnBase.activeUnitId!, steps, facing: 0 })) return;
-  g.playRemoteSteps(steps);
-}
-
 function addTurn(turn: Turn, side: SideId) {
   const turns = [...get().turns, turn];
   const banks = [...get().banks] as Banks;
@@ -429,7 +406,7 @@ function receiveTurn(n: number, turn: Turn, from: SideId) {
     const shown = g.turnSteps;
     if (JSON.stringify(turn.action.steps.slice(0, shown.length)) !== JSON.stringify(shown)) g.loadOnlinePosition(g.turnBase, start!, get().turns.map((t) => t.action));
     addTurn(turn, moverSide()!);
-    useGame.getState().playRemote(turn.action);
+    useGame.getState().playRemote(turn.action, turn.ms);
     return;
   }
   if (n < s.turns.length) {
@@ -452,7 +429,7 @@ function rebuild(turns: Turn[]) {
   }
   const times = ok.map((t, i) => ({ side: sideOfTurn(i, ok), ms: t.ms }));
   set({ turns: ok, banks: banksAfter(times, get().time), elapsed: 0 });
-  useGame.getState().loadOnlinePosition(st, start, ok.map((t) => t.action));
+  useGame.getState().loadOnlinePosition(st, start, ok.map((t) => t.action), ok.map((t) => t.ms));
 }
 
 /** Which Side played turn `i` (replaying from the start). */
@@ -468,8 +445,9 @@ function timeoutAction(mine: boolean): TurnAction | null {
   const m = g.match;
   const u = m.units.find((x) => x.id === m.activeUnitId);
   if (!u) return null;
-  const steps = mine ? g.turnSteps : g.turnSteps.slice(0, g.committed);
-  return { unitId: u.id, steps, facing: mine ? u.facing : (g.commitBase.units.find((x) => x.id === u.id)?.facing ?? u.facing) };
+  // the other player's move isn't shown until their turn ends: theirs ends where the Unit stood
+  const steps = mine ? g.turnSteps : [];
+  return { unitId: u.id, steps, facing: mine ? u.facing : (g.turnBase.units.find((x) => x.id === u.id)?.facing ?? u.facing) };
 }
 
 // ---- the clock
@@ -509,8 +487,6 @@ function tick() {
     // the other player is silent past their clock: their Unit Waits, and I tell them
     const a = timeoutAction(false);
     if (a) {
-      // back to what they committed, then end the turn there
-      if (g.turnSteps.length > g.committed) g.loadOnlinePosition(g.turnBase, start!, s.turns.map((t) => t.action));
       const n = s.turns.length;
       addTurn({ action: a, ms: Math.round(allowance), timeout: true }, mover);
       send({ t: 'turn', n, action: a, ms: Math.round(allowance), timeout: true });

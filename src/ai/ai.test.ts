@@ -461,8 +461,8 @@ describe('the light scorer (for Hard\'s playouts)', () => {
     const st = createMatch(TEST_MAP, { ai: [true, true], seed: 3, masters: ['regent', 'lich'], rosters: [randomLoadout(mulberry32(1)), randomLoadout(mulberry32(2))] });
     let s = st;
     for (let i = 0; i < 12 && s.winner === null; i++) s = applyTurn(s, chooseAction(s, undefined, 'normal')).state;
-    const full = rankCandidates(s, AI_WEIGHTS).candidates.filter((c) => !c.followUp);
-    const light = rankCandidates(s, AI_WEIGHTS, { light: true }).candidates.filter((c) => !c.followUp);
+    const full = rankCandidates(s, AI_WEIGHTS).candidates;
+    const light = rankCandidates(s, AI_WEIGHTS, { light: true }).candidates;
     // the same moves are on the list (only their scores are rougher)
     expect(new Set(light.map((c) => `${c.end.q},${c.end.r}:${JSON.stringify(c.command)}`)).size).toBe(new Set(full.map((c) => `${c.end.q},${c.end.r}:${JSON.stringify(c.command)}`)).size);
     expect(LOOKAHEAD.light).toBe(true);

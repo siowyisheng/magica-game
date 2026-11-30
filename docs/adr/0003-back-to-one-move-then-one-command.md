@@ -1,0 +1,3 @@
+# Back to one Move, then one Command
+
+We tried flexible Turns (ADR 0002): any number of Moves from one pool of Move Points, an Act and a Master's Summon in any order, then End Turn. We went back to an optional single Move followed by at most one Command (an Act or, for a Master, a Summon, never both), which ends the Turn at once. The reason is simpler and shorter turns: the flexibility didn't add enough play to justify the extra complexity for players, the AI and the interface. The END TURN button stays, for Turns that end without a Command. A Turn is still recorded as a list of steps, now limited to `[Move] [Act | Summon]`. Replays move to format 5, because no-Stone Mana Income changed in the same release.

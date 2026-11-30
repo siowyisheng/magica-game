@@ -17,6 +17,8 @@ export interface Replay {
   balance: Balance;
   initial: MatchState;
   actions: TurnAction[];
+  /** How long each turn took a person, in ms (null: an AI's turn); absent in Replays recorded without them. */
+  times?: (number | null)[];
   winner: SideId | 'draw' | null;
   /** The Replay format it was recorded in (absent: before version 3). */
   version?: number;
@@ -45,6 +47,7 @@ export function newReplay(initial: MatchState, balance: Balance): Replay {
     balance: JSON.parse(JSON.stringify(balance)),
     initial: JSON.parse(JSON.stringify(initial)),
     actions: [],
+    times: [],
     winner: initial.winner,
     version: REPLAY_VERSION,
   };
@@ -169,17 +172,18 @@ export function exportReplayJson(r: Replay): string {
  * Speed shifted down by 6. 3: one of each Familiar on the map (Signatures up to
  * 3), and Mana Income following the Master's Alignment. 4: Turns of several
  * steps (move, act, move again) ending at End Turn, 20-HP Masters with MANA, and
- * Upkeep off. Older Replays can't be watched: their turns may no longer be legal,
- * or play out differently.
+ * Upkeep off. 5: back to one Move then one Command per turn, and no Mana Income
+ * without a Stone; turn times recorded. Older Replays can't be watched: their turns
+ * may no longer be legal, or play out differently.
  */
-export const REPLAY_VERSION = 4;
+export const REPLAY_VERSION = 5;
 
 /** True for a Replay recorded before the current version. */
 export function isOldReplay(r: Pick<Replay, 'actions' | 'balance' | 'version'>): boolean {
   return (r.version ?? 0) < REPLAY_VERSION || r.actions.some((a) => !Array.isArray((a as { steps?: unknown }).steps)) || isOldBalance(r.balance);
 }
 
-const OLD_REPLAY = 'it was recorded under older rules (before Turns of several steps and 20-HP Masters)';
+const OLD_REPLAY = 'it was recorded under older rules (before Mana Income needed a Stone)';
 
 /** Parse an exported Replay; it is stored as a new, saved Replay. */
 export function importReplayJson(text: string): Replay {
@@ -188,7 +192,7 @@ export function importReplayJson(text: string): Replay {
   if (!r || !r.initial || !Array.isArray(r.actions) || !r.balance) throw new Error('not a magica Replay file');
   if (typeof raw.version !== 'number' || raw.version < REPLAY_VERSION || isOldReplay({ ...r, version: raw.version }))
     throw new Error(`this Replay can’t be watched any more: ${OLD_REPLAY}`);
-  const imported: Replay = { ...newReplay(r.initial, r.balance), name: r.name ?? null, saved: true, actions: r.actions, winner: r.winner ?? null, createdAt: r.createdAt ?? Date.now() };
+  const imported: Replay = { ...newReplay(r.initial, r.balance), name: r.name ?? null, saved: true, actions: r.actions, ...(Array.isArray(r.times) ? { times: r.times } : {}), winner: r.winner ?? null, createdAt: r.createdAt ?? Date.now() };
   storeReplay(imported);
   return imported;
 }

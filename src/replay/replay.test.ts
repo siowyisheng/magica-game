@@ -39,7 +39,7 @@ describe('Replays', () => {
     vi.useRealTimers();
   });
 
-  it('records every turn and replays to the same positions, forward and back', () => {
+  it('records every turn and replays to the same positions, forward and back', async () => {
     playAi(12);
     const live = useGame.getState().match;
     const rec = useGame.getState().recording!;
@@ -58,7 +58,8 @@ describe('Replays', () => {
     expect(r().index).toBe(12);
     expect(sameBoard(useGame.getState().match, live)).toBe(true);
 
-    // playing runs through the turns on its own
+    // playing runs through the turns on its own (No delay; Fixed waits its delay first)
+    useGame.getState().setReplayPace({ pace: 'none' });
     useGame.getState().replaySeek(0);
     useGame.getState().replayTogglePlay();
     for (let i = 0; i < 40 && r().playing; i++) {
@@ -67,6 +68,22 @@ describe('Replays', () => {
     }
     expect(r().index).toBe(12);
     expect(r().playing).toBe(false);
+
+    // arrow-key jumps: forward and back one turn, at once
+    useGame.getState().replaySeek(5);
+    useGame.getState().replayJump(1);
+    expect(r().index).toBe(6);
+    useGame.getState().replayJump(-1);
+    expect(r().index).toBe(5);
+    // Real time without recorded times plays as Fixed; with them, a person's turn as long as it took, capped
+    const { paceDelay } = await import('../store');
+    const pace = { pace: 'real' as const, fixedMs: 4000, aiMs: 1000 };
+    const base = r().replay;
+    expect(paceDelay({ ...base, times: undefined }, 0, pace)).toBe(4000);
+    const times = base.actions.map((_, i) => (i === 0 ? 7000 : i === 1 ? 90000 : null));
+    expect(paceDelay({ ...base, times }, 0, pace)).toBe(7000);
+    expect(paceDelay({ ...base, times }, 1, pace)).toBe(30000);
+    expect(paceDelay({ ...base, times }, 2, pace)).toBe(1000);
 
     // nothing can be commanded while watching, and the AI stays still
     useGame.getState().replaySeek(3);

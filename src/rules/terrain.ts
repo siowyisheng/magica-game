@@ -183,13 +183,8 @@ export interface ReachNode {
   canEnd: boolean;
 }
 
-/**
- * All hexes the Unit can reach (Dijkstra, deterministic). For the active Unit, with
- * the Move Points it has left this Turn; once it has entered an enemy ZOC this Turn,
- * no ZOC hex can be entered again. Other Units: a fresh turn's.
- */
+/** All hexes the Unit can reach in one Move (Dijkstra, deterministic). */
 export function reachable(state: MatchState, unit: Unit): Map<string, ReachNode> {
-  const turn = unit.id === state.activeUnitId ? state.turn : null;
   const kind = kindOf(unit);
   const out = new Map<string, ReachNode>();
   const startKey = hexKey(unit.pos);
@@ -202,8 +197,7 @@ export function reachable(state: MatchState, unit: Unit): Map<string, ReachNode>
   for (const u of state.units) if (u.hp > 0) occupant.set(hexKey(u.pos), u);
   const blocked = new Set<string>();
   for (const o of state.obstacles) if (o.hp > 0) blocked.add(hexKey(o.pos));
-  const mov = kind.stats.mov - (turn?.spent ?? 0);
-  const zocClosed = !!turn?.zocEntered;
+  const mov = kind.stats.mov;
   const done = new Set<string>();
   const frontier: string[] = [startKey];
 
@@ -230,8 +224,6 @@ export function reachable(state: MatchState, unit: Unit): Map<string, ReachNode>
       // Obstacles: Fly passes over them, nobody can stop on them.
       const obstacle = blocked.has(nk);
       if (obstacle && !flies) continue;
-      // one ZOC entry per Turn: once used, ZOC hexes are closed
-      if (zocClosed && zoc.has(nk)) continue;
       const step = stepCost(kind, from, to, state.waterLevel);
       if (!step) continue;
       const cost = cur.cost + step.cost;

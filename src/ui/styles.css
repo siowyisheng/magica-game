@@ -638,3 +638,16 @@ button:disabled { opacity: 0.4; cursor: default; }
 }
 .turn-marker { position: relative; }
 .dmg-num .ko.maybe { opacity: 0.75; }
+
+/* the modifiers of a hit, under its Damage Number */
+.mod-chips .chip { font-size: 12px; }
+.mod-chips .chip.facing.f1 { color: #ff9a2e; }
+.mod-chips .chip.facing.f2 { color: #ff3a2a; }
+.mod-chips .chip.element.good { color: #6cf07a; }
+.mod-chips .chip.element.weak { color: #a8a8b4; }
+.mod-chips .chip.cover { color: #a8a8b4; }
+
+.replay-row.watch-row { gap: 6px; align-items: center; }
+.replay-bar .watch-turn { min-width: 64px; }
+/* the Game Clock running between turns */
+.hud-clock.running span { color: #fff6c2; text-shadow: 0 2px 0 #000, 0 0 8px #ffd23f88; }

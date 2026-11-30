@@ -89,11 +89,20 @@ function FloatPanel({
   const clamp = (p: PanelPlace): PanelPlace => {
     const board = outer.current?.parentElement;
     if (!board) return p;
+    // wholly on screen (a panel bigger than the board sits at its top-left)
     const w = w0 * p.scale;
-    const x = Math.max(-w + 60, Math.min(p.x, board.clientWidth - 60));
-    const y = Math.max(0, Math.min(p.y, board.clientHeight - 30));
+    const h = height * p.scale;
+    const x = Math.max(0, Math.min(p.x, board.clientWidth - w));
+    const y = Math.max(0, Math.min(p.y, board.clientHeight - h));
     return { ...p, x, y };
   };
+  // and stays so when the window (or the panel's content) changes size
+  useEffect(() => {
+    const fit = () => setPlace((p) => (p && !Number.isNaN(p.x) ? clamp(p) : p));
+    fit();
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [w0, height]); // eslint-disable-line react-hooks/exhaustive-deps
   const drag = (e: React.PointerEvent, mode: 'move' | 'size') => {
     if (e.button !== 0 || !place) return;
     e.preventDefault();
@@ -108,7 +117,7 @@ function FloatPanel({
         const wNow = (w0 || 1) * from.place.scale;
         const hNow = (height || 1) * from.place.scale;
         const k = Math.max((wNow + dx) / wNow, (hNow + dy) / hNow);
-        setPlace({ ...from.place, scale: Math.max(MIN_SCALE, Math.min(MAX_SCALE, from.place.scale * k)) });
+        setPlace(clamp({ ...from.place, scale: Math.max(MIN_SCALE, Math.min(MAX_SCALE, from.place.scale * k)) }));
       }
     };
     const up = () => {
