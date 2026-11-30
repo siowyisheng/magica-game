@@ -429,16 +429,17 @@ describe('match flow', () => {
     expect(r2.state.stones[0].owner).toBe(0);
   });
 
-  it('pays 2 × (2 + stones) × MANA − upkeep (when on) at each hour mark, clamped to [0,120]', () => {
+  it('pays 2 × stones × MANA − upkeep (when on) at each hour mark, clamped to [0,120]', () => {
     const off = createMatch(testMap(6, 6));
+    off.stones = [{ hex: hex(3, 3), owner: 0 }];
     place(off, 'drake', 0, 2, 2);
-    expect(manaIncome(off, 0)).toBe(24); // Upkeep is off by default
+    expect(manaIncome(off, 0)).toBe(12); // Upkeep is off by default
     const s = createMatch(testMap(6, 6), { upkeep: true });
+    expect(manaIncome(s, 0)).toBe(0); // no Stone, no Income
+    s.stones = [{ hex: hex(3, 3), owner: 0 }, { hex: hex(4, 3), owner: 0 }];
     expect(manaIncome(s, 0)).toBe(24); // Regent, MANA 6
-    s.stones = [{ hex: hex(3, 3), owner: 0 }];
-    expect(manaIncome(s, 0)).toBe(36);
     place(s, 'drake', 0, 2, 2); // upkeep 11
-    expect(manaIncome(s, 0)).toBe(25);
+    expect(manaIncome(s, 0)).toBe(13);
     const me = getUnit(s, s.activeUnitId!);
     const before = s.sides[0].mana;
     // waiting crosses 07:00 at some point; play turns until an hour passes
@@ -451,7 +452,7 @@ describe('match flow', () => {
       st = r.state;
     }
     expect(paid).toBe(true);
-    expect(st.sides[0].mana).toBe(Math.min(120, before + 25));
+    expect(st.sides[0].mana).toBe(Math.min(120, before + 13));
     void me;
   });
 
@@ -1186,6 +1187,7 @@ describe('Mana Income and the Master\'s Alignment', () => {
     const m = s.units.find((u) => u.side === 0 && kindOf(u).isMaster)!;
     m.kind = 'seraph'; // Day, MP 6
     s.clock = 7 * 60 + 30; // 07:30: next payment at 08:00, Day
+    s.stones = [{ hex: hex(1, 1), owner: 0 }, { hex: hex(2, 1), owner: 0 }];
     expect(manaIncome(s, 0)).toBe(2 * 2 * 7);
     expect(manaIncome(s, 0, 7 * 60)).toBe(2 * 2 * 6); // 07:00 is Neutral
     expect(manaIncome(s, 0, 22 * 60)).toBe(2 * 2 * 5); // Night
@@ -1279,7 +1281,7 @@ describe('Hex and Entangle', () => {
 
 // ---------- Turns of several steps ----------
 
-describe('Turns: Moves, an Act and a Summon in any order, then End Turn', () => {
+describe('Turns: one Move, then one Command', () => {
   it('gives Masters 20 HP and Familiars 10; a Stone heals a Master up to 20', async () => {
     const { MASTER_HP, MAX_HP, maxHpOf, advanceForTest } = await import('./index').then(async (m) => ({ ...m, ...(await import('./match')) }));
     const s = createMatch(testMap(6, 6, (q, r) => (q === 0 && r === 5 ? { terrain: 'stone' } : {})));
@@ -1293,62 +1295,46 @@ describe('Turns: Moves, an Act and a Summon in any order, then End Turn', () => 
     expect(getUnit(s, master.id).hp).toBe(16);
   });
 
-  it('spends one pool of Move Points across moves, Acts once, and may move again after acting', async () => {
-    const { applyStep, validateStep, reachable } = await import('./index');
+  it('allows one Move, then one Command: no second move, nor moving after acting, nor a Master acting and summoning', async () => {
+    const { applyStep, validateStep, validateTurn } = await import('./index');
     const s = createMatch(testMap(10, 3));
     const imp = place(s, 'imp', 0, 1, 1);
     place(s, 'clod', 1, 3, 1, 3);
     activate(s, imp);
-    const mov = kindOf(imp).stats.mov;
     let st = applyStep(s, { type: 'move', to: hex(2, 1) }).state;
-    expect(st.turn!.spent).toBe(1);
-    // its Ability from here, then the rest of its Move Points
+    expect(validateStep(st, { type: 'move', to: hex(1, 1) })).toMatch(/already moved/);
     const target = abilityTargetHexes(st, getUnit(st, imp.id), hex(2, 1))[0];
     expect(target).toBeDefined();
     st = applyStep(st, { type: 'act', target }).state;
     expect(validateStep(st, { type: 'act', target })).toMatch(/already acted/);
-    const left = [...reachable(st, getUnit(st, imp.id)).values()].filter((n) => n.canEnd);
-    expect(Math.max(...left.map((n) => n.cost))).toBeLessThanOrEqual(mov - 1);
-    const back = hex(0, 1);
-    st = applyStep(st, { type: 'move', to: back }).state;
-    expect(getUnit(st, imp.id).pos).toEqual(back);
-    expect(st.turn).toMatchObject({ moved: true, acted: true, spent: 3 });
+    // a Master: Act or Summon, not both, and no move after
+    const m = createMatch(testMap(8, 8));
+    const me = getUnit(m, m.activeUnitId!);
+    const foe = m.units.find((u) => u.side !== me.side)!;
+    foe.pos = hex(me.pos.q + 1, me.pos.r - 1);
+    expect(validateTurn(m, { unitId: me.id, steps: [{ type: 'act', target: foe.pos }, { type: 'summon', kind: 'imp', dir: 4 }], facing: 0 })).toMatch(/already acted/);
+    expect(validateTurn(m, { unitId: me.id, steps: [{ type: 'act', target: foe.pos }, { type: 'move', to: hex(me.pos.q, me.pos.r - 1) }], facing: 0 })).toMatch(/turn is over/);
   });
 
-  it('lets a Unit enter enemy ZOC once a Turn: it may act and step back out, but not into ZOC again', async () => {
-    const { applyStep, reachable, enemyZoc } = await import('./index');
+  it('stops a move on entering enemy ZOC (classic ZOC)', async () => {
+    const { reachable } = await import('./index');
     const s = createMatch(testMap(10, 5));
     const imp = place(s, 'imp', 0, 1, 2);
     place(s, 'clod', 1, 4, 2, 3);
     activate(s, imp);
-    // into the Clod's ZOC: the move stops there
-    const zoc = enemyZoc(s, 0);
-    expect(zoc.has(hexKey(hex(3, 2)))).toBe(true);
-    const first = reachable(s, imp);
-    expect(first.get(hexKey(hex(3, 2)))?.canEnd).toBe(true);
-    let st = applyStep(s, { type: 'move', to: hex(3, 2) }).state;
-    expect(st.turn!.zocEntered).toBe(true);
-    // now: out of the ZOC yes, along it (another ZOC hex) no
-    const after = reachable(st, getUnit(st, imp.id));
-    expect(after.get(hexKey(hex(2, 2)))?.canEnd).toBe(true);
-    for (const k of zoc) if (k !== hexKey(hex(3, 2))) expect(after.has(k), k).toBe(false);
-    st = applyStep(st, { type: 'move', to: hex(2, 2) }).state;
-    expect(getUnit(st, imp.id).pos).toEqual(hex(2, 2));
+    const r = reachable(s, imp);
+    expect(r.get(hexKey(hex(3, 2)))?.canEnd).toBe(true);
+    expect(r.has(hexKey(hex(5, 2)))).toBe(false); // behind the Clod: only through its ZOC
   });
 
-  it('a Master that moves, Acts and Summons in one Turn gets Base Delay × 2.5', async () => {
-    const { applyStep, endTurn, baseDelay } = await import('./index');
+  it('a Wait ends facing as chosen; an Act keeps the Facing toward its target', async () => {
+    const { applyTurn: play } = await import('./index');
     const s = createMatch(testMap(8, 8));
     const me = getUnit(s, s.activeUnitId!);
+    expect(getUnit(play(s, { unitId: me.id, steps: [], facing: 2 }).state, me.id).facing).toBe(2);
     const foe = s.units.find((u) => u.side !== me.side)!;
-    foe.pos = hex(me.pos.q + 2, me.pos.r - 1);
-    let st = applyStep(s, { type: 'move', to: hex(me.pos.q + 1, me.pos.r - 1) }).state;
-    st = applyStep(st, { type: 'act', target: foe.pos }).state;
-    st = applyStep(st, { type: 'summon', kind: 'imp', dir: 4 }).state;
-    const at = st.clock;
-    const r = endTurn(st, 0);
-    const back = r.state.units.find((u) => u.id === me.id)!;
-    expect(back.av + (r.state.clock - at)).toBe(Math.floor((baseDelay(kindOf(me).stats.spd) * 5) / 2));
+    foe.pos = hex(me.pos.q + 1, me.pos.r - 1);
+    expect(getUnit(play(s, { unitId: me.id, steps: [{ type: 'act', target: foe.pos }], facing: 4 }).state, me.id).facing).toBe(1);
   });
 
   it('starts at the Game Clock asked for, with the Time Limit 72 hours on; Mana Income follows MANA', () => {

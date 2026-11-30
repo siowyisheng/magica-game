@@ -22,9 +22,10 @@ export function moveRange(state: MatchState, unit: Unit): Hex[] {
 
 /** Hexes the Unit could Act from: a Stranded unit must move first. */
 function actionSources(state: MatchState, unit: Unit): Hex[] {
+  // the active Unit that has moved this turn Acts from where it stands
+  if (unit.id === state.activeUnitId && state.turn?.moved) return [unit.pos];
   const dests = moveRange(state, unit);
-  const movedOff = unit.id === state.activeUnitId && !!state.turn?.moved;
-  return unit.stranded && !movedOff ? dests.filter((h) => !hexEq(h, unit.pos)) : dests;
+  return unit.stranded ? dests.filter((h) => !hexEq(h, unit.pos)) : dests;
 }
 
 function reachFrom(

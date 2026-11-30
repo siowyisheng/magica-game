@@ -19,7 +19,7 @@ export const MASTER_HP = 20;
 export const MANA_MAX = 120;
 export const MANA_START = 80;
 /** Mana Income per hour = INCOME_MULTIPLIER × (STONE_BASE + stones) × Master MANA − Upkeep (when on). */
-export const STONE_BASE = 2;
+export const STONE_BASE = 0;
 /** MANA (once MP) is half the size it once was, so Mana Income doubles it back. */
 export const INCOME_MULTIPLIER = 2;
 export const UPKEEP_DIVISOR = 8;

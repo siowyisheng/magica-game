@@ -12,7 +12,7 @@ import { DEFAULT_MASTER, FAMILIARS, kindOf, maxHpOf } from './kinds';
 import { affectedUnits, computeDamage, computeEmpower, computeHeal, computeStatus, minAimDistance, shotAllowed, trajectoryOf, type Effect } from './combat';
 import { alignmentBonus } from './time';
 import { isPhysical, powerOf, statusesOf } from './ability';
-import { canPlace, canSummonAt, enemyZoc, isStranded, mapHexAt, pathTo, reachable, surfaceOf } from './terrain';
+import { canPlace, canSummonAt, isStranded, mapHexAt, pathTo, reachable, surfaceOf } from './terrain';
 import { isObstacle, type Command, type Draft, type GameEvent, type MapDef, type MatchState, type SideId, type Step, type TurnAction, type TurnProgress, type Unit, type UnitKind } from './types';
 
 // ---------- delays ----------
@@ -213,7 +213,7 @@ type DraftLike = Pick<Draft, 'unitId' | 'to' | 'command'> & { facing?: Dir };
 
 /** A Turn's progress before anything is done. */
 export function freshTurn(): TurnProgress {
-  return { spent: 0, moved: false, acted: false, summoned: false, zocEntered: false };
+  return { spent: 0, moved: false, acted: false, summoned: false };
 }
 
 function progress(state: MatchState): TurnProgress {
@@ -229,13 +229,16 @@ export function validateStep(state: MatchState, step: Step): string | null {
   const turn = progress(state);
   switch (step.type) {
     case 'move': {
+      // one Move, before any Command
+      if (turn.moved) return 'it has already moved this turn';
+      if (turn.acted || turn.summoned) return 'its turn is over';
       if (hexEq(unit.pos, step.to)) return 'already there';
       const node = reachable(state, unit).get(hexKey(step.to));
       if (!node || !node.canEnd) return 'destination not reachable';
       return null;
     }
     case 'act': {
-      if (turn.acted) return 'it has already acted this turn';
+      if (turn.acted || turn.summoned) return 'it has already acted this turn';
       if (unit.stranded && !turn.moved) return 'a Stranded unit must move off before it acts';
       const ab = kind.ability;
       if (ab.kind === 'water') return canCastWater(state, ab.delta) ? null : 'water level cannot change further';
@@ -248,7 +251,7 @@ export function validateStep(state: MatchState, step: Step): string | null {
     }
     case 'summon': {
       if (!kind.isMaster) return 'only Masters can Summon';
-      if (turn.summoned) return 'it has already summoned this turn';
+      if (turn.acted || turn.summoned) return 'it has already acted this turn';
       if (unit.stranded && !turn.moved) return 'a Stranded unit must move off before it summons';
       const sk = kindOf(step.kind);
       if (sk.isMaster) return 'cannot summon a Master';
@@ -438,13 +441,11 @@ export function applyStep(prev: MatchState, step: Step): TurnResult {
   if (step.type === 'move') {
     const nodes = reachable(prev, before);
     const node = nodes.get(hexKey(step.to))!;
-    const zoc = kind.moveTypes.includes('fly') ? null : enemyZoc(prev, before.side);
     events.push({ type: 'move', unitId: unit.id, from: unit.pos, to: step.to });
     unit.facing = autoFacing(prev, before, step.to);
     unit.pos = { ...step.to };
     turn.spent += node.cost;
     turn.moved = true;
-    if (zoc?.has(hexKey(step.to))) turn.zocEntered = true;
     return { state, events };
   }
 
@@ -526,7 +527,8 @@ export function endTurn(prev: MatchState, facing: Dir): TurnResult {
   const events: GameEvent[] = [];
   const unit = getUnit(state, before.id);
   const turn = progress(state);
-  unit.facing = facing;
+  // a Wait ends facing the way the player chose; an Act or Summon already turned it
+  if (!turn.acted && !turn.summoned) unit.facing = facing;
   // Capture: the acting Unit ends its turn on a Magic Stone.
   const stone = state.stones.find((s) => hexEq(s.hex, unit.pos));
   if (stone && stone.owner !== unit.side) {

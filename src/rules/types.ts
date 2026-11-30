@@ -225,10 +225,10 @@ export type Command =
   | { type: 'act'; target: Hex }
   | { type: 'summon'; kind: string; dir: Dir };
 
-/** One step of a Turn: a Move (from one pool of Move Points), the Act, or a Master's Summon. */
+/** One step of a Turn: its Move, or its Command (the Act, or a Master's Summon). */
 export type Step = { type: 'move'; to: Hex } | { type: 'act'; target: Hex } | { type: 'summon'; kind: string; dir: Dir };
 
-/** A whole Turn: its steps in order, then End Turn with the Facing chosen. */
+/** A whole Turn: an optional Move, then at most one Command; a Wait ends with the Facing chosen. */
 export interface TurnAction {
   unitId: number;
   steps: Step[];
@@ -249,8 +249,6 @@ export interface TurnProgress {
   moved: boolean;
   acted: boolean;
   summoned: boolean;
-  /** It has entered an enemy ZOC this Turn (it may only once). */
-  zocEntered: boolean;
 }
 
 export type GameEvent =

@@ -18,7 +18,6 @@ import {
   surfaceHeight,
   surfaceOf,
   unitAt,
-  DIRS,
   unitReach,
 } from '../rules';
 import { actTargets, blockedShotView, hoverPlan, moveHighlights, summonDirToward, validSummonDirs, useGame } from '../store';
@@ -353,8 +352,6 @@ export const LINE_COLORS = {
   magic: '#4aa8ff',
   /** Heals and Empower. */
   support: '#4ade6a',
-  /** Move Range hexes in an enemy ZOC: entering one ends the move. */
-  zoc: '#c28cff',
   source: '#ffe066',
   /** Hexes to hit the hovered target from: Front (+0), Flank (+1), Back (+2). */
   front: '#ffe066',
@@ -430,13 +427,9 @@ function useOutlines(): OutlineLayer[] {
     }
 
     if (phase.kind === 'turn') {
-      // where it can still move (not its own hex); hexes in an enemy ZOC in their own colour
-      const { move, zoc } = moveHighlights(match);
-      const all = toMap(move);
-      const free = new Map([...all].filter(([k]) => !zoc.has(k)));
-      const held = new Map([...all].filter(([k]) => zoc.has(k)));
-      if (all.size) layers.push({ key: 'move', region: all, style: { color: LINE_COLORS.move, width: 0.08 }, fill: { color: LINE_COLORS.move, opacity: MOVE_FILL, region: free } });
-      if (held.size) layers.push({ key: 'zoc', region: held, style: { color: LINE_COLORS.zoc, width: 0.05, opacity: 0.85 }, fill: { color: LINE_COLORS.zoc, opacity: MOVE_FILL } });
+      // where it can move (not its own hex), until it has moved
+      const all = toMap(moveHighlights(match).move);
+      if (all.size) layers.push({ key: 'move', region: all, style: { color: LINE_COLORS.move, width: 0.08 }, fill: { color: LINE_COLORS.move, opacity: MOVE_FILL } });
       // what it can Act on from here: red to hurt, green to help
       const targets = [...actTargets(match).values()];
       const red = toMap(targets.filter((t) => t.kind === 'attack').map((t) => t.aim));
@@ -1142,7 +1135,6 @@ function Units() {
           />
         );
       })}
-      {active && !anim && phase.kind === 'turn' && <FacingPicker unit={active} />}
       {active && phase.kind === 'summon' && summonDir !== null && (
         <UnitView
           key={`summonGhost${summonDir}`}
@@ -1154,45 +1146,6 @@ function Units() {
         />
       )}
     </>
-  );
-}
-
-const pickGeo = new THREE.CircleGeometry(0.2, 3).rotateX(-Math.PI / 2);
-
-/**
- * Six small arrows around the active Unit: click one to face that way before End Turn
- * (free; Q / E turn it a step). The one it faces now is bright.
- */
-function FacingPicker({ unit }: { unit: Unit }) {
-  const match = useGame((s) => s.match);
-  const setFacing = useGame((s) => s.setFacing);
-  const [x, z] = hexToWorld(unit.pos);
-  const y = topY(match, unit.pos) + 0.05;
-  return (
-    <group position={[x, y, z]}>
-      {DIRS.map((d) => {
-        const a = dirAngle(d);
-        const r = 0.78;
-        const on = d === unit.facing;
-        return (
-          <mesh
-            key={d}
-            geometry={pickGeo}
-            position={[Math.sin(a) * r, 0.02, Math.cos(a) * r]}
-            rotation={[0, a + Math.PI / 2, 0]}
-            renderOrder={8}
-            onClick={(e) => {
-              if (e.button !== 0) return;
-              e.stopPropagation();
-              setFacing(d);
-            }}
-            onPointerMove={(e) => e.stopPropagation()}
-          >
-            <meshBasicMaterial color={on ? SIDE_COLORS[unit.side] : '#ffffff'} transparent opacity={on ? 0.95 : 0.35} depthWrite={false} side={THREE.DoubleSide} />
-          </mesh>
-        );
-      })}
-    </group>
   );
 }
 

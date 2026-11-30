@@ -23,7 +23,6 @@ import {
   kindOf,
   planAct,
   reachable,
-  enemyZoc,
   previewEffects,
   maxHpOf,
   isObstacle,
@@ -209,10 +208,8 @@ interface Store {
   turnBase: MatchState;
   /** Steps of the active Unit's turn taken so far. */
   turnSteps: Step[];
-  /** How many of them are committed (the rest are moves that can still be undone). */
-  committed: number;
-  /** The position after the committed steps (where undoing goes back to). */
-  commitBase: MatchState;
+  /** When a person's turn here began (and how long it has been Paused since), to record how long it took. */
+  turnClock: { start: number; paused: number; pausedAt: number | null } | null;
   /** A turn is being played out step by step (the AI's, the other player's, a Replay's). */
   busy: boolean;
   /** The AI's thinking time before each step. */
@@ -284,12 +281,10 @@ interface Store {
 
   /** Online: start the match both players set up (no AI). */
   startOnlineMatch: (match: MatchState, label: string) => void;
-  /** Online: the other player's turn (the steps not already shown, then End Turn). */
-  playRemote: (action: TurnAction) => void;
-  /** Online: the other player's committed steps of the turn in progress. */
-  playRemoteSteps: (steps: Step[]) => void;
+  /** Online: the other player's turn, and how long it took them. */
+  playRemote: (action: TurnAction, ms?: number) => void;
   /** Online: jump to a position rebuilt from the turns (a rejoin, or an overriding Timeout). */
-  loadOnlinePosition: (state: MatchState, start: MatchState, actions: TurnAction[]) => void;
+  loadOnlinePosition: (state: MatchState, start: MatchState, actions: TurnAction[], times?: number[]) => void;
   /** Online: a Resign or Abandon ends the match with this winner. */
   endOnlineMatch: (winner: SideId | 'draw') => void;
 }
@@ -299,8 +294,6 @@ export interface OnlineHooks {
   side: SideId;
   /** This player ended a turn (called before it is applied). */
   onLocalTurn: (action: TurnAction) => void;
-  /** This player committed steps of the turn in progress (all of them so far). */
-  onLocalSteps: (steps: Step[]) => void;
   /** Pause / resume pressed. */
   onPause: () => void;
   /** Whether this player may give Commands now (not during the Planning Phase or a Pause). */
@@ -386,7 +379,19 @@ export const useGame = create<Store>((set, get) => {
     }, animWallMs(anim));
   };
   /** Reset the turn bookkeeping to a position (a new turn, a new match, a jump). */
-  const turnReset = (m: MatchState) => ({ turnBase: m, turnSteps: [] as Step[], committed: 0, commitBase: m });
+  const turnReset = (m: MatchState) => ({
+    turnBase: m,
+    turnSteps: [] as Step[],
+    // a person's turn here starts its clock (the AI's and the other player's don't)
+    turnClock: phaseFor(m).kind !== 'idle' ? { start: performance.now(), paused: 0, pausedAt: null } : null,
+  });
+  /** How long the person's turn here has taken, Pauses left out (null when no person here plays it). */
+  const turnMs = (): number | null => {
+    const c = get().turnClock;
+    if (!c) return null;
+    const now = performance.now();
+    return Math.round(now - c.start - c.paused - (c.pausedAt !== null ? now - c.pausedAt : 0));
+  };
 
   /** Play one step of the active Unit's turn on the live match. Returns false if it isn't legal. */
   const playStep = (step: Step, rate = 1, done?: () => void): boolean => {
@@ -410,18 +415,17 @@ export const useGame = create<Store>((set, get) => {
       if (get().turnBase !== base) return; // the match moved on meanwhile
       const next = keepAi(state);
       const turnSteps = [...get().turnSteps, step];
-      const commits = step.type !== 'move';
       set((s) => ({
         match: next,
         anim: null,
-        phase: phaseFor(next),
+        // an Act or Summon ends the turn: nothing more to do on it
+        phase: step.type === 'move' ? phaseFor(next) : { kind: 'idle' },
         turnSteps,
-        ...(commits ? { committed: turnSteps.length, commitBase: next } : {}),
         log: [...lines.reverse(), ...s.log].slice(0, 40),
         version: s.version + 1,
       }));
       // a step that ends the match (a Master fell): the turn never reaches End Turn
-      if (next.winner !== null && !get().replay) record(base, { unitId, steps: turnSteps, facing: getUnit(next, unitId)?.facing ?? 0 }, next);
+      if (next.winner !== null && !get().replay) record(base, { unitId, steps: turnSteps, facing: getUnit(next, unitId)?.facing ?? 0 }, next, turnMs());
       if (next.winner !== null && get().replay) set((s) => ({ replay: s.replay && { ...s.replay, index: s.replay.index + 1 } }));
       done?.();
     });
@@ -429,13 +433,13 @@ export const useGame = create<Store>((set, get) => {
   };
 
   /** End the active Unit's turn facing `facing` (Capture, the next turn's start), animated. */
-  const playEnd = (facing: Dir, rate = 1, done?: () => void) => {
+  const playEnd = (facing: Dir, rate = 1, done?: () => void, ms?: number) => {
     const before = get().match;
     const unitId = before.activeUnitId!;
     const action: TurnAction = { unitId, steps: get().turnSteps, facing };
     const { state, events } = endTurn(before, facing);
     const base = get().turnBase;
-    if (!get().replay) record(base, action, state);
+    if (!get().replay) record(base, action, state, ms ?? turnMs());
     const lines = describeAll(before, state, events);
     const anim = get().animate ? { ...planEndAnim(before, facing, performance.now(), { events, after: state }), rate } : null;
     signal({ type: 'turn', before, action: { unitId, command: { type: 'wait' } }, anim: anim && anim.duration > 0 ? anim : null, events });
@@ -462,9 +466,10 @@ export const useGame = create<Store>((set, get) => {
 
   /**
    * Play a whole turn (the AI's, the other player's, a Replay's): the steps not yet
-   * shown, each after `think` ms, then End Turn. `done` runs when it is over.
+   * shown, then End Turn; `think` ms before the first of them only. `ms`: how long the
+   * turn took its player (recorded). `done` runs when it is over.
    */
-  const playTurn = (action: TurnAction, opts: { rate?: number; think?: number; ai?: boolean; done?: () => void } = {}) => {
+  const playTurn = (action: TurnAction, opts: { rate?: number; think?: number; ai?: boolean; ms?: number; done?: () => void } = {}) => {
     const base = get().turnBase;
     const rate = opts.rate ?? 1;
     const rest = action.steps.slice(get().turnSteps.length);
@@ -485,12 +490,13 @@ export const useGame = create<Store>((set, get) => {
       const m = get().match;
       if (m.winner !== null) return finish();
       if (handedOver()) return stop();
-      if (i >= rest.length) return playEnd(action.facing, rate, finish);
       const go = () => {
         if (get().turnBase !== base || !!get().replay !== !!watching || handedOver()) return stop();
+        if (i >= rest.length) return playEnd(action.facing, rate, finish, opts.ms);
         if (!playStep(rest[i], rate, () => next(i + 1))) set({ busy: false });
       };
-      if (opts.think) setTimeout(go, opts.think);
+      // the AI thinks once, before the first thing it does
+      if (opts.think && i === 0) setTimeout(go, opts.think);
       else go();
     };
     const watching = get().replay;
@@ -500,9 +506,14 @@ export const useGame = create<Store>((set, get) => {
   /** A person's step on their own turn. */
   const personStep = (step: Step) => {
     if (validateStep(get().match, step)) return signal({ type: 'deny' });
+    const ms = turnMs();
     playStep(step, 1, () => {
-      // committed steps are shown to the other player as they happen
-      if (online && step.type !== 'move') online.onLocalSteps(get().turnSteps.slice(0, get().committed));
+      // an Act or Summon ends the turn there and then
+      if (step.type === 'move' || get().match.winner !== null) return;
+      const u = activeUnit(get().match)!;
+      const action: TurnAction = { unitId: u.id, steps: get().turnSteps, facing: u.facing };
+      if (online) online.onLocalTurn(action);
+      playEnd(u.facing, 1, undefined, ms ?? undefined);
     });
   };
 
@@ -514,10 +525,12 @@ export const useGame = create<Store>((set, get) => {
   };
 
   /** Add a turn to the live match's Replay (a fresh one if the match was replaced from outside). */
-  const record = (before: MatchState, action: TurnAction, after: MatchState) => {
+  const record = (before: MatchState, action: TurnAction, after: MatchState, ms: number | null) => {
     let rec = get().recording;
     if (!rec || rec.head !== before) rec = { ...newReplay(before, activeBalance()), head: before };
-    const next: Recording = { ...rec, actions: [...rec.actions, action], winner: after.winner, updatedAt: Date.now(), head: after };
+    // turn times line up with the turns (a Replay recorded without them gets none)
+    const times = rec.times && rec.times.length === rec.actions.length ? [...rec.times, ms] : undefined;
+    const next: Recording = { ...rec, actions: [...rec.actions, action], ...(times ? { times } : {}), winner: after.winner, updatedAt: Date.now(), head: after };
     persist(next);
     set({ recording: next });
   };
@@ -635,10 +648,9 @@ export const useGame = create<Store>((set, get) => {
       const aim = actTargets(match).get(hexKey(h));
       if (aim) return personStep({ type: 'act', target: aim.aim });
       if (hexEq(h, u.pos)) return;
-      const n = reachable(match, u).get(hexKey(h));
-      if (n && n.canEnd) return personStep({ type: 'move', to: h });
-      const t = targetAt(match, h);
-      if (t && t.id !== u.id && !get().turnSteps.length && blockedShot(match, u, t)) return signal({ type: 'deny' }); // no clear shot, or too high or low
+      if (moveHighlights(match).move.some((x) => hexEq(x, h))) return personStep({ type: 'move', to: h });
+      // anywhere else: turn to face that way (free)
+      get().setFacing(closestFacing(u.pos, h));
     },
 
     rightClick: () => {
@@ -652,12 +664,9 @@ export const useGame = create<Store>((set, get) => {
     undo: () => {
       const s = get();
       if (s.phase.kind === 'summon') return set({ phase: { kind: 'turn' }, hoverSummon: null });
-      if (!canPlay() || s.turnSteps.length <= s.committed) return;
-      // replay the committed position and every move but the last
-      let st = s.commitBase;
-      const steps = s.turnSteps.slice(0, -1);
-      for (const step of steps.slice(s.committed)) st = applyStep(st, step).state;
-      set({ match: st, turnSteps: steps, phase: phaseFor(st), version: s.version + 1 });
+      if (!canPlay() || !s.turnSteps.length) return;
+      // back to where the turn started (its only step can be the move)
+      set({ match: s.turnBase, turnSteps: [], phase: phaseFor(s.turnBase), version: s.version + 1 });
     },
 
     endTurn: () => {
@@ -738,25 +747,9 @@ export const useGame = create<Store>((set, get) => {
       set({ match, ...turnReset(match), busy: false, recording: { ...newReplay(match, activeBalance()), head: match }, paused: false, aiThinking: false, anim: null, inspected: [], phase: phaseFor(match), log: [`${label}: ${match.map.name} — ${formatClock(match.clock)}`], screen: 'game', version: get().version + 1 });
       signal({ type: 'newMatch' });
     },
-    playRemote: (action) => playTurn(action),
-    playRemoteSteps: (steps) => {
-      const have = get().turnSteps.length;
-      if (steps.length <= have) return;
-      const rest = steps.slice(have);
-      const base = get().turnBase;
-      set({ busy: true });
-      const next = (i: number) => {
-        if (get().turnBase !== base) return set({ busy: false });
-        if (i >= rest.length) {
-          set({ committed: get().turnSteps.length, commitBase: get().match, busy: false });
-          return;
-        }
-        if (!playStep(rest[i], 1, () => next(i + 1))) set({ busy: false });
-      };
-      next(0);
-    },
-    loadOnlinePosition: (state, start, actions) => {
-      const rec: Recording = { ...newReplay(start, activeBalance()), actions, winner: state.winner, head: state };
+    playRemote: (action, ms) => playTurn(action, { ms }),
+    loadOnlinePosition: (state, start, actions, times) => {
+      const rec: Recording = { ...newReplay(start, activeBalance()), actions, times: times && times.length === actions.length ? times : undefined, winner: state.winner, head: state };
       persist(rec);
       set({ match: state, ...turnReset(state), busy: false, recording: rec, anim: null, inspected: [], phase: phaseFor(state), version: get().version + 1 });
     },
@@ -770,8 +763,11 @@ export const useGame = create<Store>((set, get) => {
       if (get().replay) return get().replayTogglePlay();
       if (online) return online.onPause();
       const paused = !get().paused;
-      // a person's turn keeps its place; it just can't be confirmed while Paused
-      set({ paused });
+      // a person's turn keeps its place; it just can't be confirmed while Paused (nor is its time counted)
+      const c = get().turnClock;
+      const now = performance.now();
+      const turnClock = c && (paused ? { ...c, pausedAt: now } : { ...c, paused: c.paused + (c.pausedAt !== null ? now - c.pausedAt : 0), pausedAt: null });
+      set({ paused, turnClock });
     },
 
     openReplay: (id) => {
@@ -958,22 +954,19 @@ function statusHelps(match: MatchState, t: Unit, e: { hex?: { amount: number; mi
   return false;
 }
 
-/** The active Unit's Move Range (without its own hex), and the hexes in it that are in an enemy ZOC. */
+/** The active Unit's Move Range (without its own hex); empty once it has moved. */
 export interface MoveHighlights {
   move: Hex[];
-  zoc: Set<string>;
 }
 const moveCache = new WeakMap<MatchState, MoveHighlights>();
 export function moveHighlights(match: MatchState): MoveHighlights {
   return cached(moveCache, match, () => {
     const u = activeUnit(match);
-    if (!u || match.winner !== null) return { move: [], zoc: new Set() };
+    if (!u || match.winner !== null) return { move: [] };
     const move: Hex[] = [];
-    for (const n of reachable(match, u).values()) if (n.canEnd && !hexEq(n.hex, u.pos)) move.push(n.hex);
-    const fly = kindOf(u).moveTypes.includes('fly');
-    const all = fly ? new Set<string>() : enemyZoc(match, u.side);
-    const zoc = new Set(move.map(hexKey).filter((k) => all.has(k)));
-    return { move, zoc };
+    // one Move a turn: none left once it has moved
+    if (!match.turn?.moved) for (const n of reachable(match, u).values()) if (n.canEnd && !hexEq(n.hex, u.pos)) move.push(n.hex);
+    return { move };
   });
 }
 
