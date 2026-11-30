@@ -1,22 +1,30 @@
-// A Familiar's Grade as a badge in its Element's style: a flame for Fire, a droplet for
-// Water, a cut stone for Earth, a round gust for Air (grey without an Element). The same
-// shapes are drawn onto the board's sprites (gradeTexture), so both read alike.
+// A Familiar's Grade as a digit tile: a rounded square in its Element's colour (red Fire,
+// blue Water, olive Earth, pale cyan Air; grey without an Element), the digit filling it so
+// it stays readable down to ~12px. The board's sprites draw the same tile (gradeTexture).
 
 import type { Element } from '../rules';
 
-/** Each Element's badge: its outline (24×24 SVG path), fill (top, bottom) and edge. */
-export const GRADE_STYLE: Record<Element | 'none', { path: string; top: string; bottom: string; edge: string; ink: string }> = {
-  fire: { path: 'M12 1 C14 6 20 8 20 15 A8 8 0 0 1 4 15 C4 10 7 8 8 4 C10 7 11 8 12 9 C12 6 11 4 12 1 Z', top: '#ffd08a', bottom: '#d8341c', edge: '#4a0c00', ink: '#fff' },
-  water: { path: 'M12 1 C16 7 20 11 20 15 A8 8 0 0 1 4 15 C4 11 8 7 12 1 Z', top: '#aee0ff', bottom: '#1e5ac8', edge: '#06204a', ink: '#fff' },
-  earth: { path: 'M7 3 H17 L22 9 L19 21 H5 L2 9 Z', top: '#d4b070', bottom: '#5f7a2e', edge: '#2a2008', ink: '#fff' },
-  air: { path: 'M12 2 A10 10 0 1 1 11.99 2 Z', top: '#f0feff', bottom: '#5fbcd0', edge: '#0d3a44', ink: '#08303a' },
-  none: { path: 'M12 2 A10 10 0 1 1 11.99 2 Z', top: '#e0e0e0', bottom: '#808080', edge: '#202020', ink: '#fff' },
+/** Each Element's tile: its fill (top, bottom), border and digit colour. */
+export const GRADE_STYLE: Record<Element | 'none', { top: string; bottom: string; edge: string; ink: string; text: string }> = {
+  fire: { top: '#e8502e', bottom: '#b8260f', edge: '#2a0600', ink: '#fff', text: '#ffb08a' },
+  water: { top: '#3a7ee0', bottom: '#1a4cb0', edge: '#03153a', ink: '#fff', text: '#9fd0ff' },
+  earth: { top: '#86a03a', bottom: '#5a7420', edge: '#1a2204', ink: '#fff', text: '#cfe08a' },
+  air: { top: '#b8f0fa', bottom: '#78cfe0', edge: '#0d3a44', ink: '#06262e', text: '#9fe8f5' },
+  none: { top: '#9a9a9a', bottom: '#6a6a6a', edge: '#151515', ink: '#fff', text: '#d0d0d0' },
 };
 
-/** The Grade badge (the digit in its Element's shape). */
+/** The tile's geometry in a 24×24 box, shared by the SVG badge and the board texture. */
+export const GRADE_TILE = { x: 1.25, y: 1.25, size: 21.5, radius: 5, border: 2.5 };
+/** The digit's font size in the 24×24 box (two digits are squeezed to `wide` width). */
+export const gradeFont = (grade: number) => ({ size: grade >= 10 ? 17 : 19, wide: grade >= 10 ? 19 : undefined });
+export const GRADE_FONT_FAMILY = "'Arial Black', 'Trebuchet MS', sans-serif";
+
+/** The Grade badge (the digit on its Element's tile). */
 export function GradeBadge({ grade, element, size = 20, title }: { grade: number; element: Element | null; size?: number; title?: string }) {
   const s = GRADE_STYLE[element ?? 'none'];
   const id = `g-${element ?? 'none'}`;
+  const t = GRADE_TILE;
+  const f = gradeFont(grade);
   return (
     <svg className="grade-badge" width={size} height={size} viewBox="0 0 24 24" role="img" aria-label={`Grade ${grade}`}>
       <title>{title ?? `Grade ${grade}`}</title>
@@ -26,18 +34,18 @@ export function GradeBadge({ grade, element, size = 20, title }: { grade: number
           <stop offset="1" stopColor={s.bottom} />
         </linearGradient>
       </defs>
-      <path d={s.path} fill={`url(#${id})`} stroke={s.edge} strokeWidth="1.6" strokeLinejoin="round" />
+      <rect x={t.x} y={t.y} width={t.size} height={t.size} rx={t.radius} fill={`url(#${id})`} stroke={s.edge} strokeWidth={t.border} />
       <text
         x="12"
-        y={element === 'fire' || element === 'water' ? 17.5 : 16.5}
+        y="12.6"
         textAnchor="middle"
-        fontFamily="'Trebuchet MS', sans-serif"
+        dominantBaseline="central"
+        fontFamily={GRADE_FONT_FAMILY}
         fontWeight="900"
-        fontSize={grade >= 10 ? 10 : 12}
+        fontSize={f.size}
+        textLength={f.wide}
+        lengthAdjust={f.wide ? 'spacingAndGlyphs' : undefined}
         fill={s.ink}
-        stroke={s.ink === '#fff' ? '#000a' : '#fff8'}
-        strokeWidth="2.2"
-        paintOrder="stroke"
       >
         {grade}
       </text>
@@ -47,9 +55,8 @@ export function GradeBadge({ grade, element, size = 20, title }: { grade: number
 
 /** "Grade 8", in the Element's colour, for where there is room for words. */
 export function GradeText({ grade, element }: { grade: number; element: Element | null }) {
-  const s = GRADE_STYLE[element ?? 'none'];
   return (
-    <span className="grade-text" style={{ color: s.top === '#f0feff' ? '#9fe8f5' : s.top }}>
+    <span className="grade-text" style={{ color: GRADE_STYLE[element ?? 'none'].text }}>
       Grade {grade}
     </span>
   );

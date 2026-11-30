@@ -39,6 +39,7 @@ import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
 import { makePlan } from '../ai/plan';
 import { GradeBadge } from './Grade';
+import { viewerSide } from './Panels';
 
 /** A Master's HP dividers: one per HP, a coloured one every 5 (so its HP reads at a glance), none beyond the HP it has. */
 function hpMarks(hp: number): { at: number; cls: string }[] {
@@ -201,6 +202,9 @@ function SideHud({ side }: { side: SideId }) {
   const hp = useShownMasterHp(side);
   const showPlans = useGame((s) => s.showPlans);
   const [loadoutOpen, setLoadoutOpen] = useState(false);
+  // the Side the Summon panel shows already has its Loadout on screen: its portrait opens nothing
+  useGame((s) => s.replay);
+  const own = viewerSide() === side;
   // the Cost of the Familiar its Master is about to Summon (hovered in the Summon panel, or being placed)
   const phase = useGame((s) => s.phase);
   const hoverSummon = useGame((s) => s.hoverSummon);
@@ -257,12 +261,12 @@ function SideHud({ side }: { side: SideId }) {
     <div className={`hud-side s${side}`} style={{ ['--side' as string]: SIDE_COLORS[side] }}>
       <div className="hud-portrait">
         <div
-          className={`hud-face ${loadoutOpen ? 'open' : ''}`}
-          title="Show or hide this Master's Loadout"
-          onClick={() => setLoadoutOpen((o) => !o)}
+          className={`hud-face ${own ? 'own' : loadoutOpen ? 'open' : ''}`}
+          title={own ? undefined : "Show or hide this Master's Loadout"}
+          onClick={() => !own && setLoadoutOpen((o) => !o)}
           onContextMenu={(e) => {
             e.preventDefault();
-            setLoadoutOpen((o) => !o);
+            if (!own) setLoadoutOpen((o) => !o);
           }}
         >
           {portraitKind && <img src={unitIconUrl(portraitKind, side)} alt="" />}
@@ -309,7 +313,7 @@ function SideHud({ side }: { side: SideId }) {
         </div>
         {showPlans && match.sides[side].ai && match.winner === null && <AiPlanLine side={side} />}
       </div>
-      {loadoutOpen && <PortraitLoadout side={side} />}
+      {loadoutOpen && !own && <PortraitLoadout side={side} />}
     </div>
   );
 }

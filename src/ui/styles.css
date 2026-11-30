@@ -139,10 +139,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 .stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 4px 0; }
 .log div { font-size: 11px; }
 
-.phase-hint {
-  position: absolute; left: 8px; bottom: 8px; background: #0d1020cc; border: 1px solid var(--win-edge);
-  padding: 4px 8px; pointer-events: none;
-}
 .game-over { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #0008; }
 .game-over .window { padding: 16px 28px; text-align: center; }
 
@@ -528,7 +524,6 @@ button:disabled { opacity: 0.4; cursor: default; }
 
 /* layout around the HUD: the timeline along the bottom, panels below the HUD */
 .timeline { top: auto; bottom: 6px; left: 50%; transform: translateX(-50%); }
-.phase-hint { bottom: 150px; }
 .replay-bar { bottom: 98px; }
 .pause-btn { top: 128px; }
 .online-clocks { top: 128px; right: auto; left: 50%; transform: translateX(-50%); }
@@ -542,6 +537,8 @@ button:disabled { opacity: 0.4; cursor: default; }
 .hud-portrait { position: relative; }
 .hud-face { pointer-events: auto; cursor: pointer; transition: filter 0.15s; }
 .hud-face:hover { filter: brightness(1.2); }
+.hud-face.own { cursor: default; }
+.hud-face.own:hover { filter: none; }
 .hud-face.open { outline: 2px solid #ffd23f; outline-offset: 1px; }
 .hud-side { position: relative; }
 .portrait-loadout {
@@ -598,12 +595,19 @@ button:disabled { opacity: 0.4; cursor: default; }
   text-transform: uppercase; font-size: 12px; background: linear-gradient(180deg, #2f3858, #1b2034); border-bottom: 1px solid #000;
 }
 .float-title:active { cursor: grabbing; }
+.float-title { display: flex; align-items: center; gap: 8px; }
+.float-name { flex: 1; }
+.float-toggle {
+  background: none; border: none; padding: 0 2px; color: inherit; font-size: 12px; line-height: 1; cursor: pointer; opacity: 0.8;
+}
+.float-toggle:hover { opacity: 1; }
+.float-panel.collapsed .float-inner { padding-bottom: 0; }
+.float-panel.collapsed .float-title { margin-bottom: 0; }
 .float-resize {
   position: absolute; right: -2px; bottom: -2px; width: 14px; height: 14px; cursor: nwse-resize;
   background: linear-gradient(135deg, transparent 50%, #ffffff66 50%, #ffffff66 60%, transparent 60%, transparent 70%, #ffffff66 70%, #ffffff66 80%, transparent 80%);
 }
 .float-body > .window { border: none; box-shadow: none; background: transparent; padding: 0; width: auto; }
-.float-hint { margin-top: 4px; width: 0; min-width: 100%; }
 .summon-float .loadout-grid { display: flex; flex-direction: column; gap: 2px; }
 .summon-float .summon-tile { cursor: default; }
 .summon-float .summon-tile.pickable { cursor: pointer; }
@@ -611,8 +615,14 @@ button:disabled { opacity: 0.4; cursor: default; }
 /* passive (not its Master's turn, or nothing it can Summon): dimmed, no gold */
 .summon-float.passive .float-inner { filter: saturate(0.45) brightness(0.75); }
 .summon-float.passive .summon-tile { opacity: 0.7; }
-.summon-float.active .float-inner { box-shadow: 0 0 0 1px #ffd23f, 0 0 14px #ffd23f55; }
-.summon-float.active .float-title { color: #ffe066; }
+/* active (a Summon is possible): as loud as END TURN, in the same gold */
+.summon-float.active .float-inner { outline: 2px solid #ffd23f; box-shadow: 0 3px 0 #000a, 0 0 12px #ffd23f66, 0 0 0 4px #000; }
+.summon-float.active .float-title {
+  color: #2a1600; background: linear-gradient(180deg, #fff2a8, #ffd23f 45%, #e09a10); border-bottom: 2px solid #000;
+  text-shadow: 0 1px 0 #fff8; font-weight: 900;
+}
+.summon-float.active .float-toggle { color: #2a1600; }
+.summon-float.active .summon-tile.pickable:hover { outline: 2px solid #ffd23f; box-shadow: 0 0 10px #ffd23f88; filter: brightness(1.12); }
 
 /* ---- END TURN / ENEMY TURN, above the timeline ---- */
 .end-turn-wrap { position: absolute; left: 50%; bottom: 98px; transform: translateX(-50%); z-index: 47; }
@@ -659,6 +669,16 @@ button:disabled { opacity: 0.4; cursor: default; }
 .summon-tile .cls, .loadout-tile .cls { top: 20px !important; left: 4px !important; }
 .loadout-strip:not(.big) .loadout-tile .cls { top: 14px !important; }
 .sc-name .grade-badge { margin-right: 2px; }
+
+/* the Info panel's compact cards */
+.grade-badge { vertical-align: -4px; flex: none; }
+.info-panel .summon-card .title { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; font-size: 13px; }
+.info-panel .unit-card img, .info-panel .sc-sprite.small { width: 32px; height: 40px; }
+.info-panel .unit-card { gap: 6px; }
+.info-panel .stat-grid { margin: 4px 0; }
+.cost-tag { margin-left: auto; font-size: 11px; font-weight: normal; color: #cfe0ff; }
+.ability-line { color: #b9c1d8; pointer-events: auto; cursor: help; }
+.ability-line .ability-name { color: #e8ecf8; }
 
 /* the Mana a Summon would spend: striped and pulsing, with its Cost */
 .hud-chunk.spend {

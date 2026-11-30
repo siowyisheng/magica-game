@@ -5,7 +5,6 @@ import { EndTurnButton, InfoPanel, SummonPanel } from './ui/Panels';
 import { BottomMenu } from './ui/BottomMenu';
 import { Hud } from './ui/Hud';
 import { useGame } from './store';
-import { activeUnit, kindOf } from './rules';
 import { MapEditor } from './editor/MapEditor';
 import { DevTool } from './dev/DevTool';
 import { MatchSetupDialog } from './ui/MatchSetup';
@@ -15,22 +14,6 @@ import { ReplaysScreen } from './ui/ReplaysScreen';
 import { OnlineScreen, joinCodeFromUrl } from './ui/OnlineScreen';
 import { OnlinePanel } from './ui/OnlinePanel';
 import { useOnline } from './online/session';
-
-function PhaseHint() {
-  const phase = useGame((s) => s.phase);
-  const match = useGame((s) => s.match);
-  const u = activeUnit(match);
-  const watching = useGame((s) => s.replay !== null);
-  if (match.winner !== null || watching) return null;
-  if (!u) return null;
-  const who = `${u.side === 0 ? 'Green' : 'Red'} ${kindOf(u).name}`;
-  const text: Record<string, string> = {
-    idle: `${who} is acting…`,
-    turn: `${who}${u.stranded && !match.turn?.moved ? ' (Stranded: move to act)' : ''}: click a yellow hex to move, a red hex to attack, a green one to help · any other hex: face it · right-click: undo the move · Space: End Turn`,
-    summon: `${who}: click a highlighted hex next to the Master to summon (right-click: cancel)`,
-  };
-  return <div className="phase-hint">{text[phase.kind]}</div>;
-}
 
 function GameOver() {
   const match = useGame((s) => s.match);
@@ -125,7 +108,6 @@ export function App() {
           <Board />
           <Hud />
           <Timeline />
-          <PhaseHint />
           <PauseButton />
           <PausedBanner />
           <ReplayBar />
