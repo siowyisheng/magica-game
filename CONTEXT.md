@@ -214,7 +214,7 @@ An effect (an Ability of its own, or a rider on damage) that lowers each enemy U
 An effect (an Ability of its own, or a rider on damage) that sets each enemy Unit it hits's MOV to 0 until the end of its next turn: on that turn it can't move, but can still act. An **Entangled** Unit shows a vine.
 
 **Empower**:
-A Buff Ability (Kindle's) that targets one friendly Unit within range 1, the user included, and gives it +3 ATK until its next physical hit. The Unit is then **Empowered**, and shows a golden aura: the bonus counts in the damage previews of its hits, and its next physical hit uses it up. A second Empower before then doesn't stack. It helps only Units that hit with ATK, and can't be given to a Familiar whose ATK is hidden (a Caster, Healer or Support, even when Alignment lifts that ATK to 1), so Kindle can't Empower itself.
+A Buff Ability (Kindle's) that targets one friendly Unit within range 1, the user excluded, and gives it +3 ATK and +3 MAG until its next damaging hit or Heal, which uses it up. The Unit is then **Empowered**, and shows a golden aura; the bonus counts in the previews of its hits and Heals. A second Empower before then doesn't stack. A Unit whose own Ability is Empower can't be Empowered.
 
 **Damage Preview**:
 The exact result of an Act against a target, shown before it is confirmed, as a Damage Number over each target. It shows the Facing Bonus, Element Bonus and cover that went into the number. Hovering a target the active Unit could reach this turn after moving shows the lowest result over every hex it could Act from, and colours those hexes by Facing Bonus: Front yellow, Flank orange, Back red (yellow too when that hit would still deal 0).
@@ -274,6 +274,10 @@ What a Side gains each hour: 2 × Magic Stones controlled × Master MANA: nothin
 
 **Cost**:
 The Mana needed to Summon a Familiar: a multiple of 8, from 16 to 88; each Element has exactly one Familiar at each Cost. It reflects the Familiar's power: its stats (Move most of all), Fly and its Ability (a ranged physical one, or a magical one by its shape), priced from a reference set of Familiars treated as balanced.
+
+**Grade**:
+How strong a Familiar is, from 1 to 10, one Grade per Cost: Cost 16 is Grade 1, each 8 more is one Grade higher, up to Cost 88 at Grade 10. Shown more prominently than Cost, as a badge in the Familiar's Element style, or as "Grade 8" where there is room. Masters have none.
+_Avoid_: G8, tier, level
 
 **Upkeep**:
 A Familiar's hourly drain on its Side's Mana Income, its Cost ÷ 8. Switched off by default (and always off in Online Matches); it can be switched back on for testing, and is expected to be removed.
