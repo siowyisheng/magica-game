@@ -13,7 +13,7 @@ The single leader Unit of each Side. Like a Familiar, it has exactly one Ability
 _Avoid_: Summoner, hero, commander
 
 **Loadout**:
-A set of exactly 20 of the 40 Familiars: the only Familiars a Side may Summon in a match. It is chosen separately from the Master. Players save Loadouts in the browser; none ship with the game. One of the 20 is its Signature. A Loadout saved when Loadouts were smaller, or before Signatures existed, stays saved but can't be played until it is edited to 20 with a Signature. A Side may also take a **random Loadout**: 20 Familiars drawn at random, at least two of them an Element's cheapest Familiar, with a random Signature. Both Sides' Loadouts, their Signatures, and the Familiars each one leaves out, are visible to both players during the match (clicking a Master's portrait shows its Loadout, marking the Familiars already on the map and those it can't afford yet).
+A set of exactly 20 of the 40 Familiars: the only Familiars a Side may Summon in a match. It is chosen separately from the Master. Players save Loadouts in the browser; none ship with the game. One of the 20 is its Signature. A Loadout saved when Loadouts were smaller, or before Signatures existed, stays saved but can't be played until it is edited to 20 with a Signature. A Side may also take a **random Loadout**: 20 Familiars drawn at random, at least two of them an Element's cheapest Familiar, with a random Signature. Both Sides' Loadouts, their Signatures, and the Familiars each one leaves out, are visible to both players during the match (clicking the other Side's Master portrait shows its Loadout, marking the Familiars already on the map and those it can't afford yet; your own is always in the Summon Panel).
 _Avoid_: Deck, army, roster (as a player-facing term)
 
 **Signature Familiar** (or **Signature**):
@@ -143,10 +143,12 @@ _Avoid_: Turn order bar, queue
 How a person ends their Unit's Turn: the END TURN button at the bottom of the screen (or Space). While the other Side plays, it reads ENEMY TURN and can't be pressed.
 
 **Summon Panel**:
-The Loadout of the Side played at this screen, always on screen: on its Master's Turn, while a Summon is still possible, clicking a Familiar there starts choosing the hex beside the Master to Summon it onto.
+The Loadout of the Side played at this screen, always on screen: on its Master's Turn, while a Summon is still possible, it is **active** (marked as strongly as END TURN, and opened if it was collapsed), and clicking a Familiar there starts choosing the hex beside the Master to Summon it onto. It can be collapsed to its title.
 
 **Info Panel**:
-The details of the Unit or Obstacle under the pointer, always on screen; with nothing pointed at, the last Unit pointed at.
+The details of the Unit or Obstacle under the pointer, always on screen; with nothing pointed at, the last Unit pointed at. It can be collapsed to its title.
+
+The match screen carries no instructions: no hint line, no how-to text in the panels. The controls are listed in the menu.
 
 **Turn Marker**:
 The floating marker over the Unit whose turn it is: gold, under the words YOUR TURN, when a person at this screen plays it; grey for the AI, the online opponent and in Replays.
@@ -276,7 +278,7 @@ What a Side gains each hour: 2 × Magic Stones controlled × Master MANA: nothin
 The Mana needed to Summon a Familiar: a multiple of 8, from 16 to 88; each Element has exactly one Familiar at each Cost. It reflects the Familiar's power: its stats (Move most of all), Fly and its Ability (a ranged physical one, or a magical one by its shape), priced from a reference set of Familiars treated as balanced.
 
 **Grade**:
-How strong a Familiar is, from 1 to 10, one Grade per Cost: Cost 16 is Grade 1, each 8 more is one Grade higher, up to Cost 88 at Grade 10. Shown more prominently than Cost, as a badge in the Familiar's Element style, or as "Grade 8" where there is room. Masters have none.
+How strong a Familiar is, from 1 to 10, one Grade per Cost: Cost 16 is Grade 1, each 8 more is one Grade higher, up to Cost 88 at Grade 10. Shown more prominently than Cost, as a digit tile in the Familiar's Element colour (readable at any size, and beside each Familiar on the map), or as "Grade 8" where there is room. Masters have none.
 _Avoid_: G8, tier, level
 
 **Upkeep**:

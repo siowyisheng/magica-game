@@ -25,7 +25,7 @@ import {
 } from '../rules';
 import { actTargets, blockedShotView, hoverPlan, moveHighlights, summonDirToward, validSummonDirs, useGame } from '../store';
 import { classColor, classIconName, iconPixels, type IconName } from '../ui/icons';
-import { GRADE_STYLE } from '../ui/Grade';
+import { GRADE_FONT_FAMILY, GRADE_STYLE, GRADE_TILE, gradeFont } from '../ui/Grade';
 import { FENCE_HEIGHT, cornerPosts, fenceGeometry, regionSegments, ribbonGeometry, type LineStyle } from './outlines';
 import {
   ELEMENT_COLORS,
@@ -714,38 +714,37 @@ function useTargetMarks(): Map<number, TargetMark> {
 // ---------- units ----------
 
 const gradeCache = new Map<string, THREE.Texture>();
-/** A Grade badge (the digit in its Element's shape, as in the UI) drawn for a sprite. */
+/** A Grade badge (the digit on its Element's tile, as in the UI) drawn for a sprite. */
 function gradeTexture(grade: number, element: Element | null): THREE.Texture {
   const key = `${grade}|${element}`;
   let t = gradeCache.get(key);
   if (t) return t;
-  const n = 64;
+  const n = 128;
   const cv = document.createElement('canvas');
   cv.width = cv.height = n;
   const ctx = cv.getContext('2d')!;
   const s = GRADE_STYLE[element ?? 'none'];
+  const tile = GRADE_TILE;
   ctx.scale(n / 24, n / 24);
-  const path = new Path2D(s.path);
   const g = ctx.createLinearGradient(0, 0, 0, 24);
   g.addColorStop(0, s.top);
   g.addColorStop(1, s.bottom);
+  ctx.beginPath();
+  ctx.roundRect(tile.x, tile.y, tile.size, tile.size, tile.radius);
   ctx.fillStyle = g;
-  ctx.fill(path);
-  ctx.lineWidth = 1.8;
-  ctx.lineJoin = 'round';
+  ctx.fill();
+  ctx.lineWidth = tile.border;
   ctx.strokeStyle = s.edge;
-  ctx.stroke(path);
-  ctx.font = `900 ${grade >= 10 ? 10 : 12}px 'Trebuchet MS', sans-serif`;
+  ctx.stroke();
+  const f = gradeFont(grade);
+  ctx.font = `900 ${f.size}px ${GRADE_FONT_FAMILY}`;
   ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  const y = element === 'fire' || element === 'water' ? 17.5 : 16.5;
-  ctx.lineWidth = 2.4;
-  ctx.strokeStyle = s.ink === '#fff' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.6)';
-  ctx.strokeText(String(grade), 12, y);
+  ctx.textBaseline = 'middle';
   ctx.fillStyle = s.ink;
-  ctx.fillText(String(grade), 12, y);
+  ctx.fillText(String(grade), 12, 12.9, f.wide ?? 21);
   t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   gradeCache.set(key, t);
   return t;
 }
@@ -1235,7 +1234,7 @@ function UnitView({
       )}
       {!ghost && showGrades && gradeOf(kindOf(unit)) !== null && (
         // a Familiar's Grade, in its Element's style, by its other foot
-        <sprite scale={[0.36, 0.36, 1]} position={[-0.36, 0.2, 0.2]} renderOrder={11} raycast={() => null}>
+        <sprite scale={[0.54, 0.54, 1]} position={[-0.44, 0.27, 0.2]} renderOrder={11} raycast={() => null}>
           <spriteMaterial map={gradeTexture(gradeOf(kindOf(unit))!, kindOf(unit).element)} transparent depthTest={false} />
         </sprite>
       )}

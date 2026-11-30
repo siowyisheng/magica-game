@@ -1,7 +1,8 @@
 // The persistent in-match panels: the Info panel (what is under the pointer), the
 // Summon panel (the Master's Loadout, to Summon from on its turn) and the END TURN
 // button. The two panels can be dragged by their title and resized by their corner
-// (keeping their proportions); each remembers where it was in this browser.
+// (keeping their proportions), and collapsed to their title by its chevron (or a
+// double-click on it); each remembers where it was, and whether collapsed, in this browser.
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { activeUnit, kindOf, type SideId } from '../rules';
@@ -34,6 +35,21 @@ function savePlace(id: string, p: PanelPlace) {
   }
 }
 
+function loadCollapsed(id: string): boolean {
+  try {
+    return localStorage.getItem(PANEL_KEY + id + '.collapsed') === '1';
+  } catch {
+    return false;
+  }
+}
+function saveCollapsed(id: string, collapsed: boolean) {
+  try {
+    localStorage.setItem(PANEL_KEY + id + '.collapsed', collapsed ? '1' : '0');
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 const MIN_SCALE = 0.6;
 const MAX_SCALE = 1.8;
 
@@ -41,6 +57,8 @@ const MAX_SCALE = 1.8;
  * A panel floating over the board. Its content is laid out at a fixed width and scaled
  * as a whole, so resizing keeps its proportions. `place`: where it starts, as a fraction
  * of the board from the left and top (`right`: anchored to the right edge instead).
+ * `openFor`: each time it changes to a new non-null value, a collapsed panel opens (for
+ * that occasion only: the remembered state changes only by the person's own clicks).
  */
 function FloatPanel({
   id,
@@ -49,6 +67,7 @@ function FloatPanel({
   start,
   active = true,
   className = '',
+  openFor = null,
   children,
 }: {
   id: string;
@@ -58,8 +77,20 @@ function FloatPanel({
   start: { x: number; y: number; right?: boolean };
   active?: boolean;
   className?: string;
+  openFor?: string | null;
   children: React.ReactNode;
 }) {
+  const [collapsed, setCollapsed] = useState(() => loadCollapsed(id));
+  const toggle = () =>
+    setCollapsed((c) => {
+      saveCollapsed(id, !c);
+      return !c;
+    });
+  const lastOpenFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (openFor !== null && openFor !== lastOpenFor.current) setCollapsed(false);
+    lastOpenFor.current = openFor;
+  }, [openFor]);
   const outer = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<PanelPlace | null>(() => loadPlace(id, { x: NaN, y: NaN, scale: 1 }));
@@ -136,18 +167,28 @@ function FloatPanel({
   return (
     <div
       ref={outer}
-      className={`float-panel ${active ? 'active' : 'passive'} ${className}`}
+      className={`float-panel ${active ? 'active' : 'passive'} ${collapsed ? 'collapsed' : ''} ${className}`}
       style={{ left: p?.x ?? 0, top: p?.y ?? 0, width: w0 * scale, height: height * scale, visibility: p ? 'visible' : 'hidden' }}
       onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
     >
       <div ref={inner} className="float-inner window" style={{ width: width ?? 'max-content', transform: `scale(${scale})` }}>
-        <div className="float-title" onPointerDown={(e) => drag(e, 'move')}>
-          {title}
+        <div className="float-title" onPointerDown={(e) => drag(e, 'move')} onDoubleClick={toggle}>
+          <span className="float-name">{title}</span>
+          <button
+            className="float-toggle"
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            onClick={toggle}
+            title={collapsed ? 'Expand' : 'Collapse'}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? '▸' : '▾'}
+          </button>
         </div>
-        <div className="float-body">{children}</div>
+        {!collapsed && <div className="float-body">{children}</div>}
       </div>
-      <div className="float-resize" onPointerDown={(e) => drag(e, 'size')} title="Drag to resize" />
+      {!collapsed && <div className="float-resize" onPointerDown={(e) => drag(e, 'size')} title="Drag to resize" />}
     </div>
   );
 }
@@ -169,7 +210,7 @@ export function viewerSide(): SideId | null {
 /** Info panel: the info card of the Unit or Obstacle under the pointer (else the last Unit hovered). */
 export function InfoPanel() {
   return (
-    <FloatPanel id="info" title="Info" width={250} start={{ x: 0.01, y: 0.2 }} className="info-panel">
+    <FloatPanel id="info" title="Info" width={210} start={{ x: 0.01, y: 0.2 }} className="info-panel">
       <InfoContent />
     </FloatPanel>
   );
@@ -177,7 +218,8 @@ export function InfoPanel() {
 
 /**
  * Summon panel: the Master's Loadout. Active (on its Master's turn, while a Summon is
- * still possible): click a Familiar, then a hex beside the Master. Passive otherwise.
+ * still possible, and then opened if collapsed): click a Familiar, then a hex beside the
+ * Master. Passive otherwise.
  */
 export function SummonPanel() {
   const match = useGame((s) => s.match);
@@ -193,9 +235,8 @@ export function SummonPanel() {
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
   const active = myMaster && ok.size > 0;
   return (
-    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.18, right: true }} active={active} className="summon-float">
+    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.18, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
       <LoadoutGrid side={side} onPick={active ? pickSummon : undefined} canPick={(id) => ok.has(id)} picked={phase.kind === 'summon' ? phase.summonKind : null} />
-      <div className="muted small float-hint">{active ? 'Click a Familiar, then a hex next to your Master.' : 'On your Master’s turn: click a Familiar to Summon it.'}</div>
     </FloatPanel>
   );
 }

@@ -21,9 +21,10 @@ import { onlineSide, useGame } from '../store';
 import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
 import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
 import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
+import type { UnitKind } from '../rules';
 import { SignatureStar } from './LoadoutView';
 import { FamiliarDetail } from './FamiliarCard';
-import { GradeBadge, GradeText } from './Grade';
+import { GradeBadge } from './Grade';
 
 /** A Familiar hovered in a Master's Loadout (outside the map). */
 export const useLoadoutHover = create<{ kind: { id: string; side: SideId; signature: boolean } | null }>(() => ({ kind: null }));
@@ -45,15 +46,15 @@ export function InfoContent() {
   const obstacle = unit ? undefined : (match.obstacles.find((o) => o.id === hoverUnitId) ?? match.obstacles.find((o) => at(hoverHex, o.pos)));
   if (unit) last.current = unit.id;
 
-  if (fromLoadout) return <FamiliarDetail kindId={fromLoadout.id} side={fromLoadout.side} signature={fromLoadout.signature} />;
+  if (fromLoadout) return <FamiliarDetail kindId={fromLoadout.id} side={fromLoadout.side} signature={fromLoadout.signature} compact />;
   // choosing where to Summon: the Familiar being placed, unless something on the map is pointed at
   const placing = phase.kind === 'summon' ? match.units.find((u) => u.id === match.activeUnitId) : undefined;
-  if (placing && !unit && !obstacle) return <FamiliarDetail kindId={(phase as { summonKind: string }).summonKind} side={placing.side} signature={isSignature(match, placing.side, (phase as { summonKind: string }).summonKind)} />;
+  if (placing && !unit && !obstacle) return <FamiliarDetail kindId={(phase as { summonKind: string }).summonKind} side={placing.side} signature={isSignature(match, placing.side, (phase as { summonKind: string }).summonKind)} compact />;
   if (unit) return <UnitCard unitId={unit.id} />;
   if (obstacle) return <ObstacleCard id={obstacle.id} />;
   // nothing hovered: the last Unit hovered while it lives, else this player's Master
   const fallback = match.units.find((u) => u.id === last.current) ?? masterOfViewer(match);
-  return fallback ? <UnitCard unitId={fallback.id} /> : <div className="muted small">Hover a Unit or an Obstacle.</div>;
+  return fallback ? <UnitCard unitId={fallback.id} /> : null;
 }
 
 /** The Master of the Side the person at this screen plays (Green when none or both). */
@@ -79,7 +80,6 @@ function ObstacleCard({ id }: { id: number }) {
       <div>
         <Icon name="def" /> {obstacle.def} · <Icon name="mdf" /> {obstacle.def}
       </div>
-      <div className="muted small">Blocks movement and Direct shots; Fly passes over; High shots arc over.</div>
     </div>
   );
 }
@@ -93,7 +93,7 @@ export function UnitCard({ unitId }: { unitId: number }) {
   return (
     <div className="window summon-card">
       <div className="title" style={{ color: SIDE_COLORS[u.side] }}>
-        {gradeOf(k) !== null && <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} />} {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
+        {gradeOf(k) !== null && <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} title={`Grade ${gradeOf(k)}`} />} {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
         {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
         {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}
         {u.signature && (
@@ -102,6 +102,7 @@ export function UnitCard({ unitId }: { unitId: number }) {
             <SignatureStar size={12} />
           </span>
         )}
+        {!k.isMaster && <CostTag cost={k.cost} upkeep={!!match.upkeep} />}
       </div>
       <div className="unit-card">
         <img src={unitIconUrl(u.kind, u.side)} alt="" />
@@ -111,8 +112,10 @@ export function UnitCard({ unitId }: { unitId: number }) {
               <span key={i} className={i < u.hp ? (u.side === 0 ? 'on green' : 'on red') : ''} />
             ))}
           </div>
-          <div className="muted">AV {u.av}{u.stranded ? ' · STRANDED' : ''}</div>
-          <div className="muted">Move Type: {k.moveTypes.join(' + ')}</div>
+          <div className="muted small">
+            AV {u.av} · {k.moveTypes.join(' + ')}
+            {u.stranded ? ' · STRANDED' : ''}
+          </div>
         </div>
       </div>
       <StatGrid stats={k.stats} base={kindOf({ kind: u.kind, signature: u.signature }).stats} align={align} powerBonus={u.empowered ?? 0} hide={hiddenStat(k)} boosted={u.signature ? signatureStatOf(k) : undefined} />
@@ -127,14 +130,25 @@ export function UnitCard({ unitId }: { unitId: number }) {
           <Icon name="entangle" size={12} /> Entangled: can’t move on its next turn
         </div>
       )}
-      <div className="muted small">
-        <ClassIcon kind={k} size={12} /> {k.isMaster ? 'Master' : CLASS_NAME[classOf(k)]} · {abilityDisplayName(k)}: {abilityText(k.ability)}
-      </div>
-      {!k.isMaster && (
-        <div className="small">
-          <GradeText grade={gradeOf(k)!} element={k.element} /> <span className="muted">· Cost {k.cost}◆{match.upkeep ? ` · Upkeep ${k.cost / 8}` : ''}</span>
-        </div>
-      )}
+      <AbilityLine kind={k} />
+    </div>
+  );
+}
+
+/** A Familiar's Cost (and Upkeep) at the end of its title row. */
+export function CostTag({ cost, upkeep }: { cost: number; upkeep: boolean }) {
+  return (
+    <span className="cost-tag" title={`Cost ${cost}${upkeep ? ` · Upkeep ${cost / 8}/h` : ''}`}>
+      {cost}◆
+    </span>
+  );
+}
+
+/** The Class and the Ability's name; the Ability's full description on hover. */
+export function AbilityLine({ kind: k }: { kind: UnitKind }) {
+  return (
+    <div className="ability-line small" title={`${abilityDisplayName(k)}: ${abilityText(k.ability)}`}>
+      <ClassIcon kind={k} size={12} /> {k.isMaster ? 'Master' : CLASS_NAME[classOf(k)]} · <span className="ability-name">{abilityDisplayName(k)}</span>
     </div>
   );
 }
