@@ -28,8 +28,12 @@ describe('turn animation plan', () => {
     const foe = s.units.find((u) => u.side === 1)!;
     foe.pos = hex(3, 6);
     const a = planStepAnim(s, { type: 'act', target: hex(3, 6) }, 0);
-    expect(a.steps.map((x) => x.kind)).toEqual(['projectile', 'hit']);
-    const p = a.steps[0];
+    // it gathers its power (in its colour) before the bolt flies
+    expect(a.steps.map((x) => x.kind)).toEqual(['windup', 'projectile', 'hit']);
+    const w = a.steps[0];
+    expect(w.kind === 'windup' && w.style).toBe('cast');
+    expect(a.steps[1].t0).toBe(w.t1);
+    const p = a.steps[1];
     expect(p.kind === 'projectile' && p.style).toBe('orb');
     expect(p.kind === 'projectile' && p.from).toEqual(me.pos);
   });
@@ -45,6 +49,22 @@ describe('turn animation plan', () => {
     // across the way it goes (east): the slide is north or south
     expect(Math.abs(nudge.side[0])).toBeLessThan(1e-9);
     expect(nudge.t0).toBeLessThan(nudge.t1);
+  });
+});
+
+describe('windups', () => {
+  it('a ranged physical hit draws its bow before the arrow flies', async () => {
+    const { WINDUP_MS } = await import('./anim');
+    const s = createMatch(flatMap(8, 8));
+    const me = getUnit(s, s.activeUnitId!); // (0,7)
+    const foe = s.units.find((u) => u.side === 1)!;
+    foe.pos = hex(3, 6);
+    onTestFinished(withAbility(['regent'], 'shot-4'));
+    const a = planStepAnim(s, { type: 'act', target: foe.pos }, 0);
+    expect(a.steps.map((x) => x.kind)).toEqual(['windup', 'projectile', 'hit']);
+    expect(a.steps[0].kind === 'windup' && a.steps[0].style).toBe('draw');
+    expect(a.steps[0].t1).toBe(WINDUP_MS.draw);
+    void me;
   });
 });
 
@@ -142,8 +162,9 @@ describe('Empower animation', () => {
     const ally = { id: 900, kind: 'hound', side: me.side, pos: neighbor(me.pos, ([0, 1, 2, 3, 4, 5] as const).find((d) => !s.units.some((u) => hexEq(u.pos, neighbor(me.pos, d))) && !!s.map.hexes.find((h) => hexEq(h.hex, neighbor(me.pos, d))))!), facing: 0 as const, hp: 10, av: 50, stranded: false };
     s.units.push(ally);
     const a = planStepAnim(s, { type: 'act', target: ally.pos }, 0);
-    expect(a.steps.map((x) => x.kind)).toEqual(['empower']);
-    expect(a.impacts).toEqual([{ unitId: ally.id, t: EMPOWER_MS * EMPOWER_PEAK, kind: 'empower', amount: 3, hpAfter: ally.hp, lethal: false }]);
+    expect(a.steps.map((x) => x.kind)).toEqual(['windup', 'empower']);
+    const w = a.steps[0].t1;
+    expect(a.impacts).toEqual([{ unitId: ally.id, t: w + EMPOWER_MS * EMPOWER_PEAK, kind: 'empower', amount: 3, hpAfter: ally.hp, lethal: false }]);
   });
 });
 

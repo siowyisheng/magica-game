@@ -46,6 +46,12 @@ export type AnimStep =
       t1: number;
     }
   | { kind: 'hit'; unitIds: number[]; t0: number; t1: number }
+  /**
+   * The windup before a shot, a spell or a Burst: `draw` pulls a bow back (a ranged physical
+   * hit); `cast` gathers light in the caster's colour as it rises a little (a magical Ability:
+   * damage, heal, Empower, Debuff); `gather` crouches while a ring of light closes in (a Burst).
+   */
+  | { kind: 'windup'; unitId: number; style: 'draw' | 'cast' | 'gather'; from: Hex; target: Hex; element: Element | null; heal: boolean; t0: number; t1: number }
   /** A Burst: a shockwave ring expanding from the caster to `radius` hexes. */
   | { kind: 'burst'; at: Hex; radius: number; element: Element | null; t0: number; t1: number }
   /** Master glows and approaches, a light blooms on the hex, the familiar fades in, the Master backs off. */
@@ -130,6 +136,8 @@ export function moveDurationMs(kindId: string, path: Hex[]): number {
   return FLY_RISE_MS + FLY_LAND_MS + MS_PER_HEX * Math.max(1, hexDistance(path[0], path[path.length - 1]));
 }
 const MELEE_MS = 520;
+/** Windups before a shot, a spell and a Burst. */
+export const WINDUP_MS = { draw: 320, cast: 400, gather: 440 } as const;
 const MELEE_IMPACT = 0.55; // fraction of the melee step when the bonk lands
 const HIT_MS = 220;
 export const SUMMON_MS = 1250;
@@ -255,6 +263,9 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
       if (target) steps.push({ kind: 'hit', unitIds: [target.id], t0: impact, t1: impact + HIT_MS });
       t += MELEE_MS;
     } else {
+      // draw the bow, then loose
+      steps.push({ kind: 'windup', unitId: unit.id, style: 'draw', from: action.to, target: cmd.target, element: kind.element, heal: false, t0: t, t1: t + WINDUP_MS.draw });
+      t += WINDUP_MS.draw;
       const fly = 180 + 90 * d;
       const high = trajectoryOf(ab) === 'high';
       const flyMs = high ? fly + 140 : fly;
@@ -270,6 +281,10 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
       const view = { ...before, units: before.units.map((u) => (u.id === unit.id ? { ...u, pos: action.to } : u)) };
       const hitIds = affectedUnits(view, getUnit(view, unit.id), ab, cmd.target).map((u) => u.id);
       const d = hexDistance(action.to, cmd.target);
+      // gather the power first: light for a spell, a closing ring for a Burst
+      const style = ab.kind === 'damage' && ab.burst ? 'gather' : 'cast';
+      steps.push({ kind: 'windup', unitId: unit.id, style, from: action.to, target: cmd.target, element: kind.element, heal: ab.kind === 'heal' || ab.kind === 'empower', t0: t, t1: t + WINDUP_MS[style] });
+      t += WINDUP_MS[style];
       if (ab.kind === 'empower') {
         steps.push({ kind: 'empower', from: action.to, to: cmd.target, t0: t, t1: t + EMPOWER_MS });
         impactT = t + EMPOWER_MS * EMPOWER_PEAK;
