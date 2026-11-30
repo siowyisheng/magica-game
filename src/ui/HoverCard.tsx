@@ -19,7 +19,7 @@ import {
 import { onlineSide, useGame } from '../store';
 import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
 import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
-import { StatGrid, abilityText, hiddenStat } from './Stats';
+import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
 import { SignatureStar } from './LoadoutView';
 import { FamiliarDetail } from './FamiliarCard';
 
@@ -95,7 +95,7 @@ export function UnitCard({ unitId }: { unitId: number }) {
         {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
         {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}
         {u.signature && (
-          <span className="small" title={`Signature: +1 ${signatureStatOf(k).toUpperCase()}`}>
+          <span className="small" title={`Signature: +1 ${STAT_NAME[signatureStatOf(k)]}`}>
             {' '}
             <SignatureStar size={12} />
           </span>
@@ -113,8 +113,8 @@ export function UnitCard({ unitId }: { unitId: number }) {
           <div className="muted">Move Type: {k.moveTypes.join(' + ')}</div>
         </div>
       </div>
-      <StatGrid stats={k.stats} base={kindOf({ kind: u.kind, signature: u.signature }).stats} align={align} atkBonus={u.empowered ?? 0} hide={hiddenStat(k)} boosted={u.signature ? signatureStatOf(k) : undefined} />
-      {!!u.empowered && <div className="good small">Empowered: +{u.empowered} ATK until its next physical hit</div>}
+      <StatGrid stats={k.stats} base={kindOf({ kind: u.kind, signature: u.signature }).stats} align={align} powerBonus={u.empowered ?? 0} hide={hiddenStat(k)} boosted={u.signature ? signatureStatOf(k) : undefined} />
+      {!!u.empowered && <div className="good small">Empowered: +{u.empowered} ATK and MAG until its next hit or Heal</div>}
       {u.hex && (
         <div className="small hexed">
           <Icon name="hex" size={12} /> Hexed: −{u.hex.amount} MDF until {formatClock(u.hex.until)}

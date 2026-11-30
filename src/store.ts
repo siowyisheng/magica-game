@@ -377,7 +377,7 @@ function describe(match: MatchState, e: GameEvent): string | null {
     case 'heal':
       return `${name(e.unitId)} healed ${e.amount}${e.source === 'stone' ? ' (stone)' : ''}`;
     case 'empower':
-      return `${name(e.source)} empowered ${name(e.unitId)}: +${e.amount} ATK until its next Attack`;
+      return `${name(e.source)} empowered ${name(e.unitId)}: +${e.amount} ATK and MAG until its next hit or Heal`;
     case 'summon':
       return `${name(e.by)} summoned ${kindOf(e).name}`;
     case 'capture':

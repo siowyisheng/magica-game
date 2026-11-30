@@ -39,6 +39,7 @@ import {
   HEX_MINUTES,
 } from '../rules';
 import { upkeepSetting, useGame } from '../store';
+import { STAT_NAME } from '../ui/Stats';
 import { ELEMENT_COLORS, unitIconUrl } from '../render/sprites';
 import {
   CAN_WRITE_REPO,
@@ -345,9 +346,9 @@ function KindForm({ kind, edit, openAbility }: { kind: UnitKind; edit: (f: (k: U
         )}
         {STAT_KEYS.map((s) => (
           <span key={s} className="dev-stat">
-            <Num label={s.toUpperCase()} value={kind.stats[s]} min={0} max={40} shipped={shipped.stats[s]} onChange={(v) => edit((k) => void (k.stats[s] = v))} />
+            <Num label={STAT_NAME[s]} value={kind.stats[s]} min={0} max={40} shipped={shipped.stats[s]} onChange={(v) => edit((k) => void (k.stats[s] = v))} />
             {(s === 'atk' || s === 'mp') && (
-              <button className="dev-zero" title={`Set ${s.toUpperCase()} to 0`} disabled={kind.stats[s] === 0} onClick={() => edit((k) => void (k.stats[s] = 0))}>
+              <button className="dev-zero" title={`Set ${STAT_NAME[s]} to 0`} disabled={kind.stats[s] === 0} onClick={() => edit((k) => void (k.stats[s] = 0))}>
                 0
               </button>
             )}
@@ -357,10 +358,10 @@ function KindForm({ kind, edit, openAbility }: { kind: UnitKind; edit: (f: (k: U
       {kind.stats.atk > 0 && kind.stats.mp > 0 && (
         <div className="dev-section">
           <span className="bad small">
-            Uses both ATK and MP, but {kind.ability.name} only uses {powerStat(kind).toUpperCase()}.
+            Uses both ATK and MAG, but {kind.ability.name} only uses {STAT_NAME[powerStat(kind)]}.
           </span>
           <button onClick={() => edit((k) => void (k.stats[powerStat(k) === 'atk' ? 'mp' : 'atk'] = 0))}>
-            Zero the unused stat ({powerStat(kind) === 'atk' ? 'MP' : 'ATK'})
+            Zero the unused stat ({powerStat(kind) === 'atk' ? 'MAG' : 'ATK'})
           </button>
         </div>
       )}
@@ -427,7 +428,7 @@ function KindForm({ kind, edit, openAbility }: { kind: UnitKind; edit: (f: (k: U
         {!kind.isMaster && (
           <label
             className={`dev-field ${signatureStatOf(kind) !== signatureStatOf(shipped) ? 'changed' : ''}`}
-            title="The stat that is 1 higher when this Familiar is its Loadout's Signature (default: its power stat, ATK or MP)"
+            title="The stat that is 1 higher when this Familiar is its Loadout's Signature (default: its power stat, ATK or MAG)"
           >
             <span>Signature +1</span>
             <select
@@ -439,10 +440,10 @@ function KindForm({ kind, edit, openAbility }: { kind: UnitKind; edit: (f: (k: U
                 })
               }
             >
-              <option value="">default ({signatureStatOf({ ...kind, signatureStat: undefined }).toUpperCase()})</option>
+              <option value="">default ({STAT_NAME[signatureStatOf({ ...kind, signatureStat: undefined })]})</option>
               {SIGNATURE_STATS.map((s) => (
                 <option key={s} value={s}>
-                  {s.toUpperCase()}
+                  {STAT_NAME[s]}
                 </option>
               ))}
             </select>
@@ -569,11 +570,11 @@ function MagicForm({ m, shipped, onChange }: { m: Ability; shipped?: Ability; on
           )}
           {m.kind === 'damage' && <RidersForm m={m} onChange={onChange} />}
           {m.kind === 'damage' && (
-            <label className="dev-field" title="Physical hits use ATK against DEF (Empower adds to them); magic ones MP against MDF">
+            <label className="dev-field" title="Physical hits use ATK against DEF (Empower adds to them); magic ones MAG against MDF">
               <span>Power</span>
               <select value={m.power ?? 'mp'} onChange={(e) => onChange((x) => void (x.kind === 'damage' && (x.power = e.target.value as 'atk' | 'mp')))}>
                 <option value="atk">Physical (ATK vs DEF)</option>
-                <option value="mp">Magic (MP vs MDF)</option>
+                <option value="mp">Magic (MAG vs MDF)</option>
               </select>
             </label>
           )}
@@ -659,7 +660,7 @@ function BudgetRow({ kind, edit }: { kind: UnitKind; edit: (f: (k: UnitKind) => 
   const err = budgetError(kind.stats, range);
   return (
     <div className="dev-section">
-      <span className={Math.abs(err) <= 0.5 ? 'muted small' : 'bad small'} title="MP-equivalent of the stats minus the Stat Budget's total; within ±0.5 counts as balanced">
+      <span className={Math.abs(err) <= 0.5 ? 'muted small' : 'bad small'} title="MAG-equivalent (MANA for a Master) of the stats minus the Stat Budget's total; within ±0.5 counts as balanced">
         Stat Budget: {err >= 0 ? '+' : ''}
         {err.toFixed(2)} MP {Math.abs(err) <= 0.5 ? '(balanced)' : err > 0 ? '(too strong)' : '(too weak)'}
       </span>

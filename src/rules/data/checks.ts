@@ -5,16 +5,19 @@ import type { UnitKind } from '../types';
 import { MDF_FLOOR } from '../statgen';
 import { abilityDisplayName, isHostile, isPhysical, powerStat } from '../ability';
 
+/** A stat's name as players see it (Magic Power is MAG). */
+const statName = (s: string) => (s === 'mp' ? 'MAG' : s.toUpperCase());
+
 export function kindWarnings(k: UnitKind, roster: readonly UnitKind[]): string[] {
   const w: string[] = [];
   const maxName = k.isMaster ? 7 : 6;
   if (!k.name.trim()) w.push('needs a name');
   else if (k.name.length > maxName) w.push(`name is longer than ${maxName} letters`);
   for (const [stat, v] of Object.entries(k.stats)) {
-    // DEF, MDF and SPD may be 0; so may ATK or MP (a Unit uses only one); a Master's MANA sets its Mana Income
+    // DEF, MDF and SPD may be 0; so may ATK or MAG (a Unit uses only one); a Master's MANA sets its Mana Income
     const min = stat === 'def' || stat === 'mdf' || stat === 'spd' || stat === 'mp' || stat === 'atk' ? 0 : 1;
-    if (!Number.isInteger(v) || v < min) w.push(`${stat.toUpperCase()} should be a whole number of at least ${min}`);
-    else if (v > 30) w.push(`${stat.toUpperCase()} above 30 is far outside the usual range`);
+    if (!Number.isInteger(v) || v < min) w.push(`${statName(stat)} should be a whole number of at least ${min}`);
+    else if (v > 30) w.push(`${statName(stat)} above 30 is far outside the usual range`);
   }
   if (k.stats.spd > 24) w.push('SPD above 24 has no Base Delay of its own');
   if (!k.moveTypes.length) w.push('needs at least one Move Type');
@@ -43,10 +46,10 @@ export function kindWarnings(k: UnitKind, roster: readonly UnitKind[]): string[]
     if (k.cost % 8 !== 0 || k.cost < 16 || k.cost > 88) w.push('Cost should be a multiple of 8 from 16 to 88');
     const clash = roster.find((o) => o.id !== k.id && !o.isMaster && o.element === k.element && o.cost === k.cost);
     if (clash) w.push(`Cost ${k.cost} is also ${clash.name}'s (costs are unique within an Element)`);
-    // one power stat: ATK for a physical Ability, MP for a magical one
+    // one power stat: ATK for a physical Ability, MAG for a magical one
     const unused = powerStat(k) === 'atk' ? 'mp' : 'atk';
-    if (k.stats[unused] > 0) w.push(`${unused.toUpperCase()} ${k.stats[unused]} does nothing: ${name} uses ${powerStat(k).toUpperCase()} (set ${unused.toUpperCase()} to 0)`);
-    if (k.signatureStat === unused) w.push(`its Signature Bonus raises ${unused.toUpperCase()}, which ${name} doesn't use`);
+    if (k.stats[unused] > 0) w.push(`${statName(unused)} ${k.stats[unused]} does nothing: ${name} uses ${statName(powerStat(k))} (set ${statName(unused)} to 0)`);
+    if (k.signatureStat === unused) w.push(`its Signature Bonus raises ${statName(unused)}, which ${name} doesn't use`);
   }
   return w;
 }

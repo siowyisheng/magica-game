@@ -490,7 +490,8 @@ export function applyStep(prev: MatchState, step: Step): TurnResult {
       }
     }
     // a physical hit uses up Empower (its damage above already counted it)
-    if (isPhysical(ab)) delete unit.empowered;
+    // its next damaging hit or Heal uses up an Empower (its boost above already counted)
+    if (ab.kind === 'damage' || ab.kind === 'heal') delete unit.empowered;
     turn.acted = true;
     resolveDeaths(state, events);
     return { state, events };

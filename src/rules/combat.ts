@@ -1,7 +1,7 @@
 import { type Hex, hexDistance, hexesInRange, hexSub, ringPosition, hexEq } from './hex';
 import { COVER, ELEMENT_BONUS, FACING_BONUS } from './data/tuning';
 import { kindOf, maxHpOf } from './kinds';
-import { atkHidden, isHostile, statusesOf } from './ability';
+import { isHostile, statusesOf } from './ability';
 import { mapHexAt, surfaceHeight, surfaceOf, targetAt } from './terrain';
 import { alignmentBonus } from './time';
 import { isObstacle, type Element, type UnitKind, type Ability, type MatchState, type Target, type Trajectory, type Unit } from './types';
@@ -111,8 +111,8 @@ export function computeDamage(
 ): Effect {
   const ak = kindOf(attacker);
   const aAlign = alignmentBonus(ak.alignment, state.clock);
-  // Empower adds to ATK (physical hits only) until the next physical hit
-  const aStat = (hit === 'physical' ? ak.stats.atk + (attacker.empowered ?? 0) : ak.stats.mp) + aAlign;
+  // Empower adds to ATK and MAG until the next damaging hit or Heal
+  const aStat = (hit === 'physical' ? ak.stats.atk : ak.stats.mp) + (attacker.empowered ?? 0) + aAlign;
   let dStat: number;
   let dAlign = 0;
   let element: number;
@@ -153,17 +153,18 @@ export function computeDamage(
   };
 }
 
-/** Empower: the target's next physical hit gets +`amount` ATK. It doesn't stack: a second one only refreshes it. */
+/** Empower: the target's next damaging hit or Heal gets +`amount` ATK and MAG. It doesn't stack: a second one only refreshes it. */
 export function computeEmpower(ability: { amount?: number }, target: Unit): Effect {
   return { unitId: target.id, kind: 'empower', amount: ability.amount ?? EMPOWER_DEFAULT, hpBefore: target.hp, lethal: false };
 }
 
-/** ATK an Empower gives when its ability names no amount. */
+/** ATK and MAG an Empower gives when its ability names no amount. */
 export const EMPOWER_DEFAULT = 3;
 
 export function computeHeal(state: MatchState, caster: Unit, target: Unit): Effect {
   const ck = kindOf(caster);
-  const mp = Math.max(0, ck.stats.mp + alignmentBonus(ck.alignment, state.clock));
+  // an Empowered healer heals for its boosted MAG
+  const mp = Math.max(0, ck.stats.mp + (caster.empowered ?? 0) + alignmentBonus(ck.alignment, state.clock));
   const amount = Math.min(mp, maxHpOf(target) - target.hp);
   return { unitId: target.id, kind: 'heal', amount, hpBefore: target.hp, lethal: false };
 }
@@ -334,11 +335,11 @@ export function shotAllowed(state: MatchState, shooterId: number, trajectory: Tr
 
 export type AreaAbility = Exclude<Ability, { kind: 'water' }>;
 
-/** Damage hits enemies and Obstacles; Hex and Entangle enemy Units; heals and Empower allies (the caster included; Empower never one whose ATK is hidden). */
+/** Damage hits enemies and Obstacles; Hex and Entangle enemy Units; heals and Empower allies (Empower never one whose own Ability is Empower). */
 function matchesTargets(ability: AreaAbility, caster: Unit, t: Target): boolean {
   if (isObstacle(t)) return ability.kind === 'damage';
   if (ability.kind === 'damage' && ability.burst) return t.id !== caster.id; // a Burst spares only its caster
-  if (ability.kind === 'empower' && atkHidden(kindOf(t))) return false; // Empower only helps a Unit that hits with ATK
+  if (ability.kind === 'empower' && kindOf(t).ability.kind === 'empower') return false; // an Empowerer can't be Empowered
   return isHostile(ability) ? t.side !== caster.side : t.side === caster.side;
 }
 

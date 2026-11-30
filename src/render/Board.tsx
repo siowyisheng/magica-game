@@ -989,8 +989,9 @@ function UnitView({
       const t = animElapsed(anim, now);
       for (const imp of anim.impacts) if (imp.kind === 'empower' && imp.unitId === unit.id && t >= imp.t) empowered = true;
       for (const imp of anim.impacts) if (imp.unitId === unit.id && (imp.kind === 'entangle' || imp.entangle) && t >= imp.t) entangled = true;
-      if (anim.actorId === unit.id && anim.steps.some((s) => (s.kind === 'melee' && s.unitId === unit.id) || (s.kind === 'projectile' && s.style === 'arrow'))) {
-        const hit = anim.impacts.find((imp) => imp.kind === 'damage');
+      // its own damaging hit or Heal uses up its Empower, at the moment it lands
+      if (anim.actorId === unit.id && !!unit.empowered && anim.impacts.some((imp) => imp.kind === 'damage' || imp.kind === 'heal')) {
+        const hit = anim.impacts.find((imp) => imp.kind === 'damage' || imp.kind === 'heal');
         if (!hit || t >= hit.t) empowered = false;
       }
       for (const imp of anim.impacts) if (imp.lethal && imp.unitId === unit.id && t >= imp.t) fade = Math.min(1, (t - imp.t) / KO_FADE_MS);
