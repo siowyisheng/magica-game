@@ -65,7 +65,7 @@ What each player's game sends the server when an Online Match ends: the Game ID,
 
 
 **Replay**:
-A recorded match that can be watched back turn by turn, played forward, stepped back or jumped to any turn. Every match is recorded; the most recent ones are kept for a while and a player can save one to keep it. A Replay shows the match with the unit stats and abilities in force when it was played. From any turn of a Replay, the player can **Play from here**: the match continues live from that position, with each Side played by a person or the AI.
+A recorded match that can be watched back turn by turn: stepped forward or back, jumped to any turn, or watched on its own at a **Pace**: **Real time** (each person's turn as long as it took, up to 30 seconds, each AI turn a set delay), **Fixed** (a set delay before every turn) or **No delay**. It opens paused at the start. Every match is recorded; the most recent ones are kept for a while and a player can save one to keep it. A Replay shows the match with the unit stats and abilities in force when it was played. From any turn of a Replay, the player can **Play from here**: the match continues live from that position, with each Side played by a person or the AI.
 _Avoid_: Recording, demo, VOD
 
 **Familiar**:
@@ -132,7 +132,7 @@ _Avoid_: Initiative, ticks, ATB
 The AV a Unit gets after a turn in which it only Waits. It depends only on Speed.
 
 **Turn Delay**:
-The AV a Unit gets after its turn: the Base Delay, plus half the Base Delay for each of Move, Act and Summon that it used, rounded at the end. Any amount of moving in one Turn counts as one Move. A new Familiar enters with the Turn Delay of a Move followed by an Attack.
+The AV a Unit gets after its turn: the Base Delay, plus half the Base Delay for each of Move, Act and Summon that it used, rounded at the end. A Master Acts or Summons, never both, so it gets at most Base Delay × 2. A new Familiar enters with the Turn Delay of a Move followed by an Attack.
 
 **Action Timeline**:
 The UI list of upcoming turns in the order the AV system gives. The acting Unit's icon is shown where its Turn Delay would place it if the Turn ended now.
@@ -162,11 +162,11 @@ Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of D
 ## Turn structure
 
 **Turn**:
-Everything one Unit does between becoming active and **End Turn**. It may Move any number of times, spending one pool of Move Points, and make at most one **Act** (use its Ability) and, for a Master, at most one **Summon**, in any order (move, Act, move again). A Move can be undone until the next Act or Summon; an Act or Summon commits everything before it. A turn that ends with nothing done is a **Wait**.
+Everything one Unit does while it is active: an optional Move, then optionally one Command (an **Act**, using its Ability, or for a Master a **Summon**, never both), which ends the Turn at once. Without a Command the Turn ends with **End Turn**: a **Wait**. The Move can be undone until the Turn ends.
 _Avoid_: Action, Command menu
 
 **Command**:
-An Act or a Summon: a step of a Turn that commits it. Acting turns the Unit to face where it aimed (except a Burst, aimed at its own hex), and Summon turns the Master toward the summoned hex. The Unit ends its Turn facing the way its last step left it, which the player may change freely before End Turn.
+An Act or a Summon: what a Unit does after its Move, or instead of one, ending its Turn. Acting turns the Unit to face where it aimed (except a Burst, aimed at its own hex), and Summon turns the Master toward the summoned hex. A Wait ends facing the way the player chose (by default its Auto-Facing).
 _Avoid_: Attack and Magic (as Commands: since one Ability per Unit there is only Act)
 
 **Ability**:
@@ -216,7 +216,7 @@ An effect (an Ability of its own, or a rider on damage) that sets each enemy Uni
 A Buff Ability (Kindle's) that targets one friendly Unit within range 1, the user included, and gives it +3 ATK until its next physical hit. The Unit is then **Empowered**, and shows a golden aura: the bonus counts in the damage previews of its hits, and its next physical hit uses it up. A second Empower before then doesn't stack. It helps only Units that hit with ATK, and can't be given to a Familiar whose ATK is hidden (a Caster, Healer or Support, even when Alignment lifts that ATK to 1), so Kindle can't Empower itself.
 
 **Damage Preview**:
-The exact result of an Act against a target, shown before it is confirmed, as a Damage Number over each target. Hovering a target the active Unit could reach this turn shows the range of results over every hex it could Act from (such as 7–9), and colours those hexes by Facing Bonus: Front yellow, Flank orange, Back red (yellow too when that hit would still deal 0).
+The exact result of an Act against a target, shown before it is confirmed, as a Damage Number over each target. It shows the Facing Bonus, Element Bonus and cover that went into the number. Hovering a target the active Unit could reach this turn after moving shows the lowest result over every hex it could Act from, and colours those hexes by Facing Bonus: Front yellow, Flank orange, Back red (yellow too when that hit would still deal 0).
 
 **Damage Number**:
 The floating amount of damage (or healing) a Command does to one target: shown in the Damage Preview, and popped briefly again the moment the hit lands. A target's HP changes at that moment, not when the turn ends; a unit brought to 0 HP fades out then.
@@ -261,7 +261,7 @@ _Avoid_: Procedural map, generated level
 The look of a map: two visual variants each for Plain and Rough, and one Obstacle design for each Defense value (2, 4, 6). Each hex's variant is picked from its position unless the map sets it. Water looks the same in every Theme. A Theme changes only appearance, never rules.
 
 **Zone of Control (ZOC)**:
-The hexes next to a Unit that the Unit itself could move into and that are at most 1 Height above or below its own (water counts at the Water Level), so a flyer holds no cliff top or foot. An opposing Unit that enters a ZOC hex must stop that move there, and may enter enemy ZOC only once per Turn: it may move on afterwards (out again, say, after it Acts), but never into another enemy ZOC hex that Turn. A Unit that starts its turn in a ZOC may leave it and still has its one entry. Fly Units ignore ZOC.
+The hexes next to a Unit that the Unit itself could move into and that are at most 1 Height above or below its own (water counts at the Water Level), so a flyer holds no cliff top or foot. An opposing Unit that enters a ZOC must stop there for that turn. A Unit that starts its turn in a ZOC may leave it. Fly Units ignore ZOC.
 
 ## Economy
 
@@ -269,7 +269,7 @@ The hexes next to a Unit that the Unit itself could move into and that are at mo
 A Side's resource for summoning. Abilities are free, so Mana only pays for Summons (and Upkeep comes out of Income). It is gained at the start of every Game Clock hour.
 
 **Mana Income**:
-What a Side gains each hour: 2 × (2 + Magic Stones controlled) × Master MANA (with Alignment, at the Time of Day of that hour mark), minus the Upkeep of its Familiars when Upkeep is on. Mana never drops below 0 or rises above 120.
+What a Side gains each hour: 2 × Magic Stones controlled × Master MANA: nothing without a Stone (with Alignment, at the Time of Day of that hour mark), minus the Upkeep of its Familiars when Upkeep is on. Mana never drops below 0 or rises above 120.
 
 **Cost**:
 The Mana needed to Summon a Familiar: a multiple of 8, from 16 to 88; each Element has exactly one Familiar at each Cost. It reflects the Familiar's power: its stats (Move most of all), Fly and its Ability (a ranged physical one, or a magical one by its shape), priced from a reference set of Familiars treated as balanced.
