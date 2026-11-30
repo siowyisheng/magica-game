@@ -4,6 +4,7 @@
 // portrait and Army Value sit at the outer corners.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { create } from 'zustand';
 import {
   alignmentBonus,
   ELEMENTS,
@@ -37,8 +38,12 @@ import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
 import { makePlan } from '../ai/plan';
 
-/** Subtle markers every 5 HP on a Master's bar, so its HP reads at a glance. */
-const HP_MARKS = Array.from({ length: MASTER_HP / 5 - 1 }, (_, i) => ((i + 1) * 5) / MASTER_HP);
+/** A Master's HP dividers: one per HP, a coloured one every 5 (so its HP reads at a glance), none beyond the HP it has. */
+function hpMarks(hp: number): { at: number; cls: string }[] {
+  return Array.from({ length: MASTER_HP - 1 }, (_, i) => i + 1)
+    .filter((n) => n < hp)
+    .map((n) => ({ at: n / MASTER_HP, cls: n % 5 === 0 ? 'five' : '' }));
+}
 
 /** How long the chunk just lost lingers before draining, and the pop number stays. */
 const CHUNK_HOLD_MS = 450;
@@ -147,7 +152,7 @@ function ChunkView({ c, kind }: { c: Chunk; kind: ChunkKind }) {
  * One bar running out from the centre (`fill` as a fraction of its full length; above 1
  * wraps into laps). `marks`: divider positions, as fractions of the full length.
  */
-function Bar({ className, fill, chunks, kind, title, marks = [], markClass = '' }: { className: string; fill: number; chunks?: Chunk[]; kind?: ChunkKind; title?: string; marks?: number[]; markClass?: string }) {
+function Bar({ className, fill, chunks, kind, title, marks = [] }: { className: string; fill: number; chunks?: Chunk[]; kind?: ChunkKind; title?: string; marks?: (number | { at: number; cls: string })[] }) {
   const lap1 = Math.min(1, Math.max(0, fill));
   const lap2 = Math.min(1, Math.max(0, fill - 1));
   const laps = Math.floor(Math.max(0, fill - 1e-9));
@@ -157,9 +162,10 @@ function Bar({ className, fill, chunks, kind, title, marks = [], markClass = '' 
       {lap2 > 0 && <div className="hud-fill lap2" style={{ ['--f' as string]: lap2 }} />}
       {laps >= 2 && <span className="hud-laps">×{laps + 1}</span>}
       {chunks?.map((c) => <ChunkView key={c.key} c={c} kind={c.kind ?? kind!} />)}
-      {marks.map((m) => (
-        <div key={m} className={`hud-mark ${markClass}`} style={{ ['--at' as string]: m }} />
-      ))}
+      {marks.map((m) => {
+        const { at, cls } = typeof m === 'number' ? { at: m, cls: '' } : m;
+        return <div key={at} className={`hud-mark ${cls}`} style={{ ['--at' as string]: at }} />;
+      })}
     </div>
   );
 }
@@ -185,7 +191,14 @@ function SideHud({ side }: { side: SideId }) {
   const hp = useShownMasterHp(side);
   const showPlans = useGame((s) => s.showPlans);
   const [loadoutOpen, setLoadoutOpen] = useState(false);
-  const mana = match.sides[side].mana;
+  // Mana paid at an hour mark shows as the running clock passes it
+  const realMana = match.sides[side].mana;
+  const shownClock = useShownClock((c) => c.clock);
+  const settled = useRef({ mana: realMana, clock: match.clock });
+  const running = shownClock !== null && shownClock < match.clock;
+  if (!running) settled.current = { mana: realMana, clock: match.clock };
+  const firstMark = (Math.floor(settled.current.clock / 60) + 1) * 60;
+  const mana = running && settled.current.clock < match.clock && shownClock! < firstMark && firstMark <= match.clock ? settled.current.mana : realMana;
   // Mana per Stone-hour: the Master's MANA, with its Alignment at the next hour mark
   const mp = mk ? INCOME_MULTIPLIER * Math.max(0, (mk.stats.mana ?? 0) + alignmentBonus(mk.alignment, nextIncomeAt(match.clock))) : 0;
   const stones = stonesControlled(match, side);
@@ -248,8 +261,7 @@ function SideHud({ side }: { side: SideId }) {
             chunks={hpChunks}
             kind="hp"
             title={`${shownName || 'Master'}: ${hp}/${MASTER_HP} HP`}
-            marks={HP_MARKS}
-            markClass="five"
+            marks={hpMarks(hp)}
           />
           <span className="hud-num hp">{hp}</span>
         </div>
@@ -262,7 +274,7 @@ function SideHud({ side }: { side: SideId }) {
           {upkeepOn && <Bar className="upkeep" fill={up / MANA_MAX} />}
           <span className="hud-num econ">{Math.abs(net)}</span>
           <div className="hud-tip">
-            Income +{gross} (base {base} + {stones} stone{stones === 1 ? '' : 's'} × {mp}){upkeepOn ? ` · Upkeep −${up}` : ''} · Net {net >= 0 ? '+' : ''}
+            Income +{gross} ({base ? `base ${base} + ` : ''}{stones} Stone{stones === 1 ? '' : 's'} × {mp}{stones ? '' : ': take a Stone to earn Mana'}){upkeepOn ? ` · Upkeep −${up}` : ''} · Net {net >= 0 ? '+' : ''}
             {net}/h
           </div>
         </div>
@@ -366,15 +378,56 @@ export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; o
   );
 }
 
-export function Hud() {
+/** How long the Game Clock takes to run from one turn's time to the next. */
+const CLOCK_RUN_MS = 600;
+
+/** The Game Clock as shown: it runs up to each new time between turns (a jump shows at once). */
+export const useShownClock = create<{ clock: number | null }>(() => ({ clock: null }));
+
+function useRunningClock(): number {
   const match = useGame((s) => s.match);
-  const tod = timeOfDay(match.clock);
+  const jumps = useGame((s) => s.jumps);
+  const [shown, setShown] = useState(match.clock);
+  const from = useRef(match.clock);
+  const lastJumps = useRef(jumps);
+  useEffect(() => {
+    const target = match.clock;
+    const start = from.current;
+    // a jump (a new match, a Replay seek) or time running backwards: no run
+    if (jumps !== lastJumps.current || target <= start) {
+      lastJumps.current = jumps;
+      from.current = target;
+      setShown(target);
+      useShownClock.setState({ clock: target });
+      return;
+    }
+    const t0 = performance.now();
+    let raf = 0;
+    const tick = () => {
+      const p = Math.min(1, (performance.now() - t0) / CLOCK_RUN_MS);
+      const eased = 1 - (1 - p) * (1 - p);
+      const now = Math.round(start + (target - start) * eased);
+      from.current = now;
+      setShown(now);
+      useShownClock.setState({ clock: now });
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [match.clock, jumps]);
+  return shown;
+}
+
+export function Hud() {
+  const clock = useRunningClock();
+  const tod = timeOfDay(clock);
+  const running = useGame((s) => s.match.clock) !== clock;
   return (
     <div className="hud">
       <SideHud side={0} />
-      <div className="hud-clock" title={`Game Clock · ${tod}`}>
+      <div className={`hud-clock ${running ? 'running' : ''}`} title={`Game Clock · ${tod}`}>
         <Icon name={tod} size={22} />
-        <span>{formatClock(match.clock)}</span>
+        <span>{formatClock(clock)}</span>
       </div>
       <SideHud side={1} />
     </div>

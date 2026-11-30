@@ -96,6 +96,9 @@ export interface Impact {
   lethal: boolean;
   /** An Obstacle: its breaking shows no KO. */
   obstacle?: boolean;
+  /** A hit's Facing Bonus, Element Bonus and cover, and the attacker's Element (for the Damage Number's chips). */
+  mods?: { facing: number; element: number; cover: number };
+  element?: Element | null;
 }
 
 /** A unit brought to 0 HP fades out over this long after the impact. */
@@ -313,6 +316,7 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
         ...(e.obstacle ? { obstacle: true } : {}),
         ...(e.hex ? { hex: { amount: e.hex.amount } } : {}),
         ...(e.entangle ? { entangle: true } : {}),
+        ...(e.kind === 'damage' && e.breakdown ? { mods: { facing: e.breakdown.facing, element: e.breakdown.element, cover: e.breakdown.cover }, element: kind.element } : {}),
       });
       if (e.lethal) t = Math.max(t, impactT + KO_FADE_MS); // let the fade finish
     }

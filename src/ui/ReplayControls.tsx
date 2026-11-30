@@ -1,8 +1,8 @@
 // In-match controls: the Pause button, the Replay playback bar and the
 // Play from here dialog.
 
-import { useState } from 'react';
-import { useGame } from '../store';
+import { useRef, useState } from 'react';
+import { PACE_DELAYS, useGame } from '../store';
 import { SIDE_COLORS } from '../render/sprites';
 import { replayTitle, metaOf } from '../replay/replay';
 
@@ -14,7 +14,7 @@ export function PauseButton() {
   const toggle = useGame((s) => s.togglePause);
   if (replay || winner !== null) return null;
   return (
-    <button className={`pause-btn ${paused ? 'on' : ''}`} onClick={toggle} title="Pause / Resume (Space)">
+    <button className={`pause-btn ${paused ? 'on' : ''}`} onClick={toggle} title="Pause / Resume (P)">
       {paused ? '▶ Resume' : '❚❚ Pause'}
     </button>
   );
@@ -24,19 +24,36 @@ export function PausedBanner() {
   const paused = useGame((s) => s.paused);
   const replay = useGame((s) => s.replay);
   if (!paused || replay) return null;
-  return <div className="paused-banner">Paused · Space or Resume to continue</div>;
+  return <div className="paused-banner">Paused · P or Resume to continue</div>;
 }
 
 const SPEEDS = [1, 2, 4] as const;
 
+/** Wheel notches closer together than this count once (trackpads send many small ones). */
+const WHEEL_GAP_MS = 90;
+
+/**
+ * The Replay bar. Stepping is the main way through a Replay: → and ← (or the wheel over
+ * this bar) jump a turn; Watch Turn plays the next turn's animation. Watch ▸ (Space)
+ * plays turns on their own at the chosen Pace.
+ */
 export function ReplayBar() {
   const r = useGame((s) => s.replay);
   const winner = useGame((s) => s.match.winner);
+  const pace = useGame((s) => s.replayPace);
+  const lastWheel = useRef(0);
   const g = useGame.getState;
   if (!r) return null;
   const total = r.replay.actions.length;
+  const hasTimes = !!r.replay.times && r.replay.times.length === total;
+  const onWheel = (e: React.WheelEvent) => {
+    const now = performance.now();
+    if (now - lastWheel.current < WHEEL_GAP_MS || e.deltaY === 0) return;
+    lastWheel.current = now;
+    g().replayJump(e.deltaY > 0 ? 1 : -1);
+  };
   return (
-    <div className="replay-bar window">
+    <div className="replay-bar window" onWheel={onWheel}>
       <div className="replay-row">
         <b className="replay-name">{replayTitle(metaOf(r.replay))}</b>
         <span className="muted small">
@@ -51,22 +68,57 @@ export function ReplayBar() {
       </div>
       <div className="replay-row">
         <button onClick={() => g().replaySeek(0)} title="Back to the start">⏮</button>
-        <button onClick={() => g().replayStep(-1)} disabled={r.index === 0} title="One turn back">⏪</button>
-        <button className="play" onClick={() => g().replayTogglePlay()} title="Play / Pause (Space)">
-          {r.playing ? '❚❚' : '▶'}
+        <button onClick={() => g().replayJump(-1)} disabled={r.index === 0} title="One turn back (←, or wheel up)">
+          ⏪
         </button>
-        <button onClick={() => g().replayStep(1)} disabled={r.index >= r.cursor.playable} title="One turn forward">⏩</button>
+        <button className="watch-turn" onClick={() => g().replayStep(1)} disabled={r.index >= r.cursor.playable} title="Watch the next turn (Shift+→)">
+          ▶ Turn
+        </button>
+        <button onClick={() => g().replayJump(1)} disabled={r.index >= r.cursor.playable} title="Jump to the next turn (→, or wheel down)">
+          ⏩
+        </button>
         <button onClick={() => g().replaySeek(r.cursor.playable)} title="To the end">⏭</button>
-        <input
-          className="replay-scrub"
-          type="range"
-          min={0}
-          max={total}
-          value={r.index}
-          onChange={(e) => g().replaySeek(Number(e.target.value))}
-        />
+        <input className="replay-scrub" type="range" min={0} max={total} value={r.index} onChange={(e) => g().replaySeek(Number(e.target.value))} />
+      </div>
+      <div className="replay-row watch-row">
+        <button className={`tool ${r.playing ? 'on' : ''}`} onClick={() => g().replayTogglePlay()} title="Play turns on their own (Space)">
+          {r.playing ? '❚❚ Stop' : 'Watch ▸'}
+        </button>
+        <label className="small">
+          Pace{' '}
+          <select value={pace.pace} onChange={(e) => g().setReplayPace({ pace: e.target.value as typeof pace.pace })}>
+            <option value="real">Real time{hasTimes ? '' : ' (no times: Fixed)'}</option>
+            <option value="fixed">Fixed</option>
+            <option value="none">No delay</option>
+          </select>
+        </label>
+        {pace.pace === 'fixed' && (
+          <label className="small" title="The pause before every turn">
+            every{' '}
+            <select value={pace.fixedMs} onChange={(e) => g().setReplayPace({ fixedMs: Number(e.target.value) })}>
+              {PACE_DELAYS.map((ms) => (
+                <option key={ms} value={ms}>
+                  {ms / 1000} s
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {pace.pace === 'real' && (
+          <label className="small" title="People's turns take as long as they did (up to 30 s); this is the pause before each AI turn">
+            AI turns{' '}
+            <select value={pace.aiMs} onChange={(e) => g().setReplayPace({ aiMs: Number(e.target.value) })}>
+              {PACE_DELAYS.map((ms) => (
+                <option key={ms} value={ms}>
+                  {ms / 1000} s
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <span className="spacer" />
         {SPEEDS.map((sp) => (
-          <button key={sp} className={`tool ${r.speed === sp ? 'on' : ''}`} onClick={() => g().replaySetSpeed(sp)}>
+          <button key={sp} className={`tool ${r.speed === sp ? 'on' : ''}`} onClick={() => g().replaySetSpeed(sp)} title="Speed of the animations and pauses">
             {sp}×
           </button>
         ))}

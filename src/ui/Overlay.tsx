@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { activeUnit, maxHpOf, type Target, type Unit, previewEffects, targetById, targetAt, kindOf, targetedAbility, abilityDisplayName, hexKey } from '../rules';
 import { actTargets, blockedShot, blockedShotText, blockedShotView, hoverPlan, useGame } from '../store';
 import { anchorPositions } from '../render/anchors';
-import { DamageNumber, DamageTag, RangeTag } from './DamageTag';
+import { DamageNumber, DamageTag, ModChips } from './DamageTag';
 import { animElapsed, type Impact } from '../anim';
 
 /** How long a Damage Number stays up after impact (fade in, hold, fade out). */
@@ -119,11 +119,12 @@ export function Overlay() {
       if (t) tags.push({ unit: t, effect: e, label: abilityDisplayName(kindOf(u)) });
     }
   } else if (u && phase.kind === 'turn' && hovered && hovered.id !== u.id) {
-    // a target it could reach this turn: the range of results over the hexes it could Act from
+    // a target it could reach after moving: the lowest result over the hexes it could Act from
     const plan = hoverPlan(match, hovered);
     if (plan) {
-      const e = previewEffects(match, { unitId: u.id, to: plan.sources[0].hex, command: { type: 'act', target: hovered.pos } }).find((x) => x.unitId === hovered.id);
-      if (e) tags.push({ unit: hovered, range: { min: plan.min, max: plan.max, kind: e.kind } });
+      const low = plan.sources.reduce((a, b) => (b.amount < a.amount ? b : a));
+      const e = previewEffects(match, { unitId: u.id, to: low.hex, command: { type: 'act', target: hovered.pos } }).find((x) => x.unitId === hovered.id);
+      if (e) tags.push({ unit: hovered, effect: e });
     } else if (blockedShot(match, u, hovered) && !match.turn?.acted) {
       // a range-1 user is stopped by Height, a ranged one by a blocked Direct shot
       const melee = (targetedAbility(u)?.range ?? 2) <= 1;
@@ -165,9 +166,7 @@ export function Overlay() {
               .filter((t) => t.unit.id === id)
               .map((t, i) => (
                 t.effect ? (
-                  <DamageTag key={i} effect={t.effect} label={(perUnit.get(id) ?? 0) > 1 ? t.label : undefined} note={t.note} />
-                ) : t.range ? (
-                  <RangeTag key={i} kind={t.range.kind} min={t.range.min} max={t.range.max} hp={t.unit.hp} />
+                  <DamageTag key={i} effect={t.effect} label={(perUnit.get(id) ?? 0) > 1 ? t.label : undefined} note={t.note} element={u ? kindOf(u).element : null} />
                 ) : (
                   <div key={i} className="dmg-tag blocked">{t.note}</div>
                 )
@@ -180,6 +179,7 @@ export function Overlay() {
           <div className="center-bottom">
             <div className="dmg-pop" style={{ animationDuration: `${POP_MS}ms` }}>
               <DamageNumber kind={impact.kind} amount={impact.amount} lethal={impact.lethal && !impact.obstacle} hex={impact.hex} entangle={impact.entangle} />
+              {impact.kind === 'damage' && <ModChips mods={impact.mods} element={impact.element ?? null} />}
             </div>
           </div>
         </div>

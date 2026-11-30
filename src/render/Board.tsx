@@ -16,6 +16,7 @@ import {
   mapHexAt,
   neighbor,
   surfaceHeight,
+  alignmentBonus,
   surfaceOf,
   unitAt,
   unitReach,
@@ -107,8 +108,46 @@ export function CameraControls({ onRightClick }: { onRightClick?: () => void } =
       el.removeEventListener('contextmenu', noMenu);
     };
   }, [camera, gl, rightClick]);
+  // WASD: pan the camera while held
+  const held = useRef(new Set<string>());
+  useEffect(() => {
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (PAN_KEYS.has(e.code) && !typing(e) && !e.ctrlKey && !e.metaKey && !e.altKey) held.current.add(e.code);
+    };
+    const up = (e: KeyboardEvent) => held.current.delete(e.code);
+    const clear = () => held.current.clear();
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', clear);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', clear);
+    };
+  }, []);
+  useFrame((_, dt) => {
+    const k = held.current;
+    if (!k.size) return;
+    const cam = camera as THREE.OrthographicCamera;
+    const x = (k.has('KeyD') ? 1 : 0) - (k.has('KeyA') ? 1 : 0);
+    const y = (k.has('KeyW') ? 1 : 0) - (k.has('KeyS') ? 1 : 0);
+    if (!x && !y) return;
+    // screen-space speed, the same at every zoom
+    const step = (PAN_SPEED * Math.min(dt, 0.05)) / cam.zoom;
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 0);
+    const upV = new THREE.Vector3().setFromMatrixColumn(cam.matrix, 1);
+    cam.position.addScaledVector(right, x * step).addScaledVector(upV, y * step);
+  });
   return null;
 }
+
+const PAN_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+/** WASD pan speed, in screen pixels per second. */
+const PAN_SPEED = 800;
 
 // ---------- terrain ----------
 
@@ -810,6 +849,11 @@ function sampleFlight(match: MatchState, path: Hex[], elapsed: number, total: nu
 
 const shadowGeo = new THREE.CircleGeometry(0.42, 16).rotateX(-Math.PI / 2);
 
+/** Sprite tints for Alignment: aligned by Day, aligned by Night, and at the opposite Time of Day (dull, dark). */
+const ALIGN_DAY = new THREE.Color('#ffe08a');
+const ALIGN_NIGHT = new THREE.Color('#b8d0ff');
+const ALIGN_OFF = new THREE.Color('#8a8a96');
+
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 
 /** Sprite raycast that ignores transparent texels, so empty sprite corners don't steal clicks. */
@@ -989,7 +1033,7 @@ function UnitView({
       g.position.z += (tz - g.position.z) * s;
     }
     if (body.current) body.current.position.set(offset.x, lift + offset.y, offset.z);
-    // ground shadow while airborne (Fly moves): stays on the ground, shrinks with height
+    // ground shadow: stays on the ground, shrinks with height
     const groundY = topY(match, worldToHex(g.position.x, g.position.z));
     // the selection ring and facing arrow stay on the ground under a flyer
     const down = Math.min(0, groundY - g.position.y);
@@ -998,17 +1042,29 @@ function UnitView({
     if (shadow.current && shadowMat.current) {
       const ground = groundY;
       const alt = g.position.y - ground;
-      shadow.current.visible = alt > 0.08;
+      // a soft shadow under every Unit, on the ground; smaller and fainter the higher it flies
+      shadow.current.visible = !ghost;
       if (shadow.current.visible) {
-        shadow.current.position.set(0, ground - g.position.y + 0.05, 0);
-        const sc = Math.max(0.45, 1 - alt * 0.25);
+        const up = Math.max(0, alt);
+        shadow.current.position.set(0, ground - g.position.y + 0.04, 0);
+        const sc = Math.max(0.45, 1 - up * 0.25);
         shadow.current.scale.set(sc, 1, sc * 0.8);
-        shadowMat.current.opacity = Math.max(0.15, 0.45 - alt * 0.12);
+        shadowMat.current.opacity = Math.max(0.12, 0.38 - up * 0.12) * (1 - fade);
       }
     }
     if (arrow.current) arrow.current.rotation.y = heading ?? dirAngle(facing);
     if (bodyMat.current) {
       bodyMat.current.color.set(baseColor).lerp(new THREE.Color('#ff4040'), flash * 0.8);
+      // Alignment: a slow gold (Day) or silver-blue (Night) shimmer at its aligned Time of Day,
+      // dull and dark at the opposite one
+      const al = kindOf(unit).alignment;
+      if (al !== 'none' && !ghost) {
+        const bonus = alignmentBonus(al, match.clock);
+        if (bonus > 0) {
+          const pulse = 0.5 + 0.5 * Math.sin(now / 520 + unit.id);
+          bodyMat.current.color.lerp(al === 'day' ? ALIGN_DAY : ALIGN_NIGHT, 0.22 + 0.18 * pulse).multiplyScalar(1 + 0.18 * pulse);
+        } else if (bonus < 0) bodyMat.current.color.multiply(ALIGN_OFF);
+      }
       if (glow > 0) bodyMat.current.color.lerp(new THREE.Color('#fff3b0'), 0.5 * glow).multiplyScalar(1 + 0.9 * glow);
       const frame = idleFrameAt(now, (unit.id * 1.37) % 4);
       let shown = facing;

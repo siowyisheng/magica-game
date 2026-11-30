@@ -126,8 +126,41 @@ export type Phase =
   | { kind: 'turn' }
   | { kind: 'summon'; summonKind: string };
 
-/** The AI's thinking time before each step of its turns. */
+/** The AI's thinking time before each of its turns. */
 export type AiThink = 0 | 2000 | 4000;
+
+/**
+ * How a Replay plays on its own: Real time (each person's turn as long as it took, at
+ * most REAL_TIME_CAP_MS; each AI turn `aiMs`), Fixed (`fixedMs` before every turn) or
+ * No delay. Remembered in this browser.
+ */
+export interface ReplayPace {
+  pace: 'real' | 'fixed' | 'none';
+  fixedMs: number;
+  aiMs: number;
+}
+export const PACE_DELAYS = [1000, 2000, 4000, 8000] as const;
+/** The longest a person's turn is played in Real time. */
+export const REAL_TIME_CAP_MS = 30000;
+const PACE_KEY = 'magica.replayPace';
+function loadPace(): ReplayPace {
+  const d: ReplayPace = { pace: 'real', fixedMs: 2000, aiMs: 2000 };
+  try {
+    const p = JSON.parse(localStorage.getItem(PACE_KEY) ?? '{}');
+    return { ...d, ...p };
+  } catch {
+    return d;
+  }
+}
+
+/** How long before turn `index` of a Replay when it plays on its own at `pace` (before speed). */
+export function paceDelay(r: Replay, index: number, pace: ReplayPace): number {
+  if (pace.pace === 'none') return 0;
+  const times = r.times && r.times.length === r.actions.length ? r.times : null;
+  if (pace.pace === 'fixed' || !times) return pace.fixedMs;
+  const t = times[index];
+  return t === null || t === undefined ? pace.aiMs : Math.min(REAL_TIME_CAP_MS, t);
+}
 const AI_THINK_KEY = 'magica.aiThink';
 const UPKEEP_KEY = 'magica.dev.upkeep';
 function loadAiThink(): AiThink {
@@ -208,6 +241,8 @@ interface Store {
   turnBase: MatchState;
   /** Steps of the active Unit's turn taken so far. */
   turnSteps: Step[];
+  /** Bumped whenever the position jumps (a new match, a Replay seek): the clock shows the new time at once. */
+  jumps: number;
   /** When a person's turn here began (and how long it has been Paused since), to record how long it took. */
   turnClock: { start: number; paused: number; pausedAt: number | null } | null;
   /** A turn is being played out step by step (the AI's, the other player's, a Replay's). */
@@ -271,7 +306,13 @@ interface Store {
   openReplay: (id: string) => boolean;
   exitReplay: () => void;
   replaySeek: (index: number) => void;
+  /** One turn on, animated (forward), or back (at once). */
   replayStep: (delta: 1 | -1) => void;
+  /** Jump to the position one turn on or back, without animating. */
+  replayJump: (delta: 1 | -1) => void;
+  /** How a Replay plays on its own. */
+  replayPace: ReplayPace;
+  setReplayPace: (p: Partial<ReplayPace>) => void;
   replayTogglePlay: () => void;
   replaySetSpeed: (speed: 1 | 2 | 4) => void;
   setTakeoverOpen: (open: boolean) => void;
@@ -379,7 +420,9 @@ export const useGame = create<Store>((set, get) => {
     }, animWallMs(anim));
   };
   /** Reset the turn bookkeeping to a position (a new turn, a new match, a jump). */
-  const turnReset = (m: MatchState) => ({
+  const turnReset = (m: MatchState, jump = true) => ({
+    // a new position from nowhere (not a turn played to its end): the clock jumps rather than runs
+    ...(jump ? { jumps: (get()?.jumps ?? 0) + 1 } : {}),
     turnBase: m,
     turnSteps: [] as Step[],
     // a person's turn here starts its clock (the AI's and the other player's don't)
@@ -455,7 +498,7 @@ export const useGame = create<Store>((set, get) => {
           phase: phaseFor(next),
           hoverSummon: null,
           inspected: [],
-          ...turnReset(next),
+          ...turnReset(next, false),
           log: [...lines.reverse(), ...s.log].slice(0, 40),
           version: s.version + 1,
         };
@@ -565,6 +608,7 @@ export const useGame = create<Store>((set, get) => {
     hoverUnitId: null,
     hoverSummon: null,
     ...turnReset(initial),
+    jumps: 0,
     busy: false,
     aiThink: loadAiThink(),
     setAiThink: (aiThink) => {
@@ -838,6 +882,25 @@ export const useGame = create<Store>((set, get) => {
       set({ replay: { ...cur, playing: !r.playing && cur.index < cur.cursor.playable } });
     },
 
+    replayJump: (delta) => {
+      const r = get().replay;
+      if (!r) return;
+      set({ replay: { ...r, playing: false } });
+      const to = Math.max(0, Math.min(r.cursor.playable, r.index + delta));
+      if (to !== r.index || get().anim) get().replaySeek(to);
+    },
+
+    replayPace: loadPace(),
+    setReplayPace: (p) => {
+      const replayPace = { ...get().replayPace, ...p };
+      try {
+        localStorage.setItem(PACE_KEY, JSON.stringify(replayPace));
+      } catch {
+        /* storage unavailable */
+      }
+      set({ replayPace });
+    },
+
     replaySetSpeed: (speed) => {
       const r = get().replay;
       if (r) set({ replay: { ...r, speed } });
@@ -882,7 +945,7 @@ export const useGame = create<Store>((set, get) => {
         set({ aiThinking: false });
         if (!cur || !cur.playing || get().match !== match || get().anim) return;
         playTurn(cur.replay.actions[cur.index], { rate: cur.speed });
-      }, 450 / r.speed);
+      }, Math.max(60, paceDelay(r.replay, r.index, get().replayPace)) / r.speed);
     },
   };
 });
