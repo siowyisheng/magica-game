@@ -6,6 +6,8 @@ import {
   type Hex,
   type MapHex,
   type MatchState,
+  type Element,
+  gradeOf,
   type SideId,
   type Unit,
   activeUnit,
@@ -23,6 +25,7 @@ import {
 } from '../rules';
 import { actTargets, blockedShotView, hoverPlan, moveHighlights, summonDirToward, validSummonDirs, useGame } from '../store';
 import { classColor, classIconName, iconPixels, type IconName } from '../ui/icons';
+import { GRADE_STYLE } from '../ui/Grade';
 import { FENCE_HEIGHT, cornerPosts, fenceGeometry, regionSegments, ribbonGeometry, type LineStyle } from './outlines';
 import {
   ELEMENT_COLORS,
@@ -37,7 +40,7 @@ import {
   unitOutlineTexture,
   unitTexture,
 } from './sprites';
-import { CAPTURE_PEAK, FLIP_PEAK, FLY_LAND_MS, FLY_RISE_MS, KO_FADE_MS, SUMMON_PHASES, animElapsed, fliesKind, moveDurationMs, type AnimStep } from '../anim';
+import { CAPTURE_PEAK, FLIP_PEAK, FLY_LAND_MS, FLY_RISE_MS, KO_FADE_MS, SUMMON_PHASES, SUMMON_SHAKE_GRADE, animElapsed, fliesKind, moveDurationMs, type AnimStep } from '../anim';
 import { Overlay } from '../ui/Overlay';
 import { EMPOWER_COLOR, EmpowerFx, EntangleRoots, StatusAura, StoneHealFx } from './effects';
 import { anchorPositions, anchorSources } from './anchors';
@@ -710,6 +713,43 @@ function useTargetMarks(): Map<number, TargetMark> {
 
 // ---------- units ----------
 
+const gradeCache = new Map<string, THREE.Texture>();
+/** A Grade badge (the digit in its Element's shape, as in the UI) drawn for a sprite. */
+function gradeTexture(grade: number, element: Element | null): THREE.Texture {
+  const key = `${grade}|${element}`;
+  let t = gradeCache.get(key);
+  if (t) return t;
+  const n = 64;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const ctx = cv.getContext('2d')!;
+  const s = GRADE_STYLE[element ?? 'none'];
+  ctx.scale(n / 24, n / 24);
+  const path = new Path2D(s.path);
+  const g = ctx.createLinearGradient(0, 0, 0, 24);
+  g.addColorStop(0, s.top);
+  g.addColorStop(1, s.bottom);
+  ctx.fillStyle = g;
+  ctx.fill(path);
+  ctx.lineWidth = 1.8;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = s.edge;
+  ctx.stroke(path);
+  ctx.font = `900 ${grade >= 10 ? 10 : 12}px 'Trebuchet MS', sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+  const y = element === 'fire' || element === 'water' ? 17.5 : 16.5;
+  ctx.lineWidth = 2.4;
+  ctx.strokeStyle = s.ink === '#fff' ? 'rgba(0,0,0,0.75)' : 'rgba(255,255,255,0.6)';
+  ctx.strokeText(String(grade), 12, y);
+  ctx.fillStyle = s.ink;
+  ctx.fillText(String(grade), 12, y);
+  t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  gradeCache.set(key, t);
+  return t;
+}
+
 const badgeCache = new Map<string, THREE.Texture>();
 /** A Class icon on a small badge in the Side's colour (11×11 pixels, drawn crisp). */
 function classBadgeTexture(name: IconName, side: SideId, fill: string): THREE.Texture {
@@ -931,6 +971,7 @@ function UnitView({
   const shadowMat = useRef<THREE.MeshBasicMaterial>(null);
   const match = useGame((s) => s.match);
   const hoverUnitId = useGame((s) => s.hoverUnitId);
+  const showGrades = useGame((s) => s.showGrades);
   const setHoverUnit = useGame((s) => s.setHoverUnit);
   const setHoverHex = useGame((s) => s.setHoverHex);
   const clickHex = useGame((s) => s.clickHex);
@@ -989,8 +1030,9 @@ function UnitView({
       const t = animElapsed(anim, now);
       for (const imp of anim.impacts) if (imp.kind === 'empower' && imp.unitId === unit.id && t >= imp.t) empowered = true;
       for (const imp of anim.impacts) if (imp.unitId === unit.id && (imp.kind === 'entangle' || imp.entangle) && t >= imp.t) entangled = true;
-      if (anim.actorId === unit.id && anim.steps.some((s) => (s.kind === 'melee' && s.unitId === unit.id) || (s.kind === 'projectile' && s.style === 'arrow'))) {
-        const hit = anim.impacts.find((imp) => imp.kind === 'damage');
+      // its own damaging hit or Heal uses up its Empower, at the moment it lands
+      if (anim.actorId === unit.id && !!unit.empowered && anim.impacts.some((imp) => imp.kind === 'damage' || imp.kind === 'heal')) {
+        const hit = anim.impacts.find((imp) => imp.kind === 'damage' || imp.kind === 'heal');
         if (!hit || t >= hit.t) empowered = false;
       }
       for (const imp of anim.impacts) if (imp.lethal && imp.unitId === unit.id && t >= imp.t) fade = Math.min(1, (t - imp.t) / KO_FADE_MS);
@@ -1191,6 +1233,12 @@ function UnitView({
           <spriteMaterial map={classBadgeTexture(classIconName(kindOf(unit)), unit.side, classColor(kindOf(unit)))} transparent depthTest={false} />
         </sprite>
       )}
+      {!ghost && showGrades && gradeOf(kindOf(unit)) !== null && (
+        // a Familiar's Grade, in its Element's style, by its other foot
+        <sprite scale={[0.36, 0.36, 1]} position={[-0.36, 0.2, 0.2]} renderOrder={11} raycast={() => null}>
+          <spriteMaterial map={gradeTexture(gradeOf(kindOf(unit))!, kindOf(unit).element)} transparent depthTest={false} />
+        </sprite>
+      )}
     </group>
   );
 }
@@ -1287,45 +1335,208 @@ function Projectile({ step }: { step: Extract<AnimStep, { kind: 'projectile' }> 
 
 
 /** The bright light on the summoned hex and the familiar fading in inside it. */
+/** A summoning circle: two rings, a six-pointed star and a ring of rune ticks (white; tinted by its material). */
+const runeCircleTex = (() => {
+  const n = 256;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const ctx = cv.getContext('2d')!;
+  const c = n / 2;
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineCap = 'round';
+  const ring = (r: number, w: number) => {
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.arc(c, c, r, 0, Math.PI * 2);
+    ctx.stroke();
+  };
+  ring(122, 5);
+  ring(104, 3);
+  ring(58, 3);
+  // runes between the outer rings: short marks of a few kinds
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    ctx.save();
+    ctx.translate(c + Math.cos(a) * 113, c + Math.sin(a) * 113);
+    ctx.rotate(a + Math.PI / 2);
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    const k = i % 4;
+    if (k === 0) (ctx.moveTo(-4, -5), ctx.lineTo(0, 5), ctx.lineTo(4, -5));
+    else if (k === 1) (ctx.moveTo(0, -5), ctx.lineTo(0, 5), ctx.moveTo(-4, 0), ctx.lineTo(4, 0));
+    else if (k === 2) ctx.arc(0, 0, 4, 0, Math.PI * 1.5);
+    else (ctx.moveTo(-4, 5), ctx.lineTo(0, -5), ctx.lineTo(4, 5), ctx.moveTo(-2, 1), ctx.lineTo(2, 1));
+    ctx.stroke();
+    ctx.restore();
+  }
+  // a six-pointed star inside
+  ctx.lineWidth = 3;
+  for (const off of [0, Math.PI / 3]) {
+    ctx.beginPath();
+    for (let i = 0; i <= 3; i++) {
+      const a = off + (i / 3) * Math.PI * 2 - Math.PI / 2;
+      const x = c + Math.cos(a) * 100;
+      const y = c + Math.sin(a) * 100;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+const runeCircleGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+
+const MOTES = 12;
+const SPARKS = 16;
+
+/**
+ * A Summon (see the 'summon' animation step): a rune circle draws itself on the hex, a
+ * column of light rises with motes spiralling up into it, the Familiar forms in the light
+ * above and drops onto the hex, then a shockwave and a burst of sparks; from Grade 7 the
+ * board shakes as it lands. Everything grows with its Grade.
+ */
 function SummonFx({ step }: { step: Extract<AnimStep, { kind: 'summon' }> }) {
   const match = useGame((s) => s.match);
-  const light = useRef<THREE.Sprite>(null);
-  const lightMat = useRef<THREE.SpriteMaterial>(null);
+  const { camera } = useThree();
+  const circle = useRef<THREE.Mesh>(null);
+  const circleMat = useRef<THREE.MeshBasicMaterial>(null);
+  const column = useRef<THREE.Sprite>(null);
+  const columnMat = useRef<THREE.SpriteMaterial>(null);
+  const motes = useRef<THREE.Group>(null);
+  const sparks = useRef<THREE.Group>(null);
+  const shock = useRef<THREE.Mesh>(null);
+  const shockMat = useRef<THREE.MeshBasicMaterial>(null);
   const body = useRef<THREE.SpriteMaterial>(null);
   const bodySprite = useRef<THREE.Sprite>(null);
+  const shaken = useRef(new THREE.Vector3());
   const base = useMemo(() => standAt(match, step.summonKind, step.target), [match, step.summonKind, step.target]);
   const size = spriteWorldSize(step.summonKind);
   const lift = size / 2 - spriteFeetOffset(step.summonKind) + 0.05;
+  const color = useMemo(() => new THREE.Color(step.element ? ELEMENT_COLORS[step.element] : '#c9b8f0').lerp(new THREE.Color('#ffffff'), 0.25), [step.element]);
+  /** How much bigger everything is for a higher Grade. */
+  const big = 0.85 + 0.05 * step.grade;
+  const moteMats = useMemo(() => Array.from({ length: MOTES }, () => new THREE.SpriteMaterial({ map: lightTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })), [color]);
+  const sparkMats = useMemo(() => Array.from({ length: SPARKS }, () => new THREE.SpriteMaterial({ map: lightTex, color, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false })), [color]);
+  useEffect(
+    () => () => {
+      moteMats.forEach((m) => m.dispose());
+      sparkMats.forEach((m) => m.dispose());
+      // never leave the camera shaken
+      camera.position.sub(shaken.current);
+      shaken.current.set(0, 0, 0);
+    },
+    [moteMats, sparkMats, camera],
+  );
   useFrame(() => {
     const anim = useGame.getState().anim;
+    // undo last frame's shake before anything else
+    camera.position.sub(shaken.current);
+    shaken.current.set(0, 0, 0);
     if (!anim) return;
     const t = animElapsed(anim);
     const p = (t - step.t0) / (step.t1 - step.t0);
-    const { lightStart, fadeStart, fadeEnd } = SUMMON_PHASES;
-    // light: bloom in, hold, fade out as the familiar solidifies
-    const lp = p < lightStart ? 0 : p < fadeStart ? (p - lightStart) / (fadeStart - lightStart) : p < fadeEnd ? 1 : Math.max(0, 1 - (p - fadeEnd) / 0.2);
-    if (light.current && lightMat.current) {
-      const s = 0.4 + 2.4 * lp;
-      light.current.scale.set(s, s * 1.3, 1);
-      lightMat.current.opacity = lp;
+    const { circleStart, circleFull, columnStart, formStart, land } = SUMMON_PHASES;
+    const span = (a: number, b: number) => Math.max(0, Math.min(1, (p - a) / (b - a)));
+    // the circle draws itself (grows and turns), flares on landing, then fades
+    if (circle.current && circleMat.current) {
+      const draw = span(circleStart, circleFull);
+      const after = span(land, 1);
+      circle.current.visible = p >= circleStart && p <= 1;
+      const sc = (0.5 + 0.6 * easeOut(draw)) * 1.7 * big;
+      circle.current.scale.set(sc, 1, sc);
+      circle.current.rotation.y = p * 2.2;
+      circleMat.current.opacity = draw * (1 - after) * 0.9 + (p >= land && p < land + 0.06 ? 0.4 : 0);
     }
-    const fp = p < fadeStart ? 0 : p < fadeEnd ? (p - fadeStart) / (fadeEnd - fadeStart) : 1;
+    // the column of light rises, at its brightest as the Familiar forms, gone soon after it lands
+    if (column.current && columnMat.current) {
+      const up = span(columnStart, formStart + 0.08);
+      const out = span(land, land + 0.15);
+      column.current.visible = up > 0 && out < 1;
+      const tall = (0.5 + 3.2 * easeOut(up)) * big;
+      column.current.scale.set((0.9 + 0.4 * up) * big * (1 - 0.6 * out), tall, 1);
+      column.current.position.y = tall / 2;
+      columnMat.current.opacity = 0.85 * up * (1 - out);
+    }
+    // motes spiral up from the circle into the light
+    if (motes.current) {
+      const k = span(columnStart, land);
+      motes.current.visible = k > 0 && k < 1;
+      motes.current.children.forEach((o, i) => {
+        const ph = (i / MOTES + k * 1.4) % 1;
+        const a = (i / MOTES) * Math.PI * 2 + k * 9;
+        const r = (0.95 - 0.75 * ph) * big;
+        o.position.set(Math.cos(a) * r, 0.1 + ph * 1.6 * big, Math.sin(a) * r);
+        o.scale.setScalar(0.18 + 0.1 * Math.sin(i + t * 0.01));
+        moteMats[i].opacity = Math.sin(ph * Math.PI) * (1 - k * 0.3);
+      });
+    }
+    // the Familiar forms in the light above the hex, then drops onto it with a little squash
+    const form = span(formStart, land);
     if (body.current && bodySprite.current) {
-      body.current.opacity = fp;
-      body.current.color.setScalar(1 + (1 - fp) * 1.5); // starts bright inside the light
-      bodySprite.current.visible = fp > 0;
+      bodySprite.current.visible = p >= formStart;
+      const fall = easeIn(form);
+      const hover = 1.1 * big * (1 - fall);
+      const squash = p >= land ? Math.sin(span(land, land + 0.1) * Math.PI) * 0.14 : 0;
+      bodySprite.current.position.set(0, lift + hover - (size * squash) / 2, 0);
+      bodySprite.current.scale.set(size * (1 + squash * 0.6), size * (1 - squash), 1);
+      body.current.opacity = Math.min(1, form * 1.4);
+      body.current.color.copy(color).lerp(new THREE.Color('#ffffff'), 0.5).multiplyScalar(1 + (1 - form) * 1.6).lerp(new THREE.Color('#ffffff'), form);
       const tex = unitFrameTexture(step.summonKind, step.side, idleFrameAt(performance.now(), 0), step.facing);
       if (body.current.map !== tex) body.current.map = tex;
+    }
+    // landing: a shockwave over the ground and a burst of sparks
+    const boom = span(land, land + 0.24);
+    if (shock.current && shockMat.current) {
+      shock.current.visible = p >= land && boom < 1;
+      const sc = (1 + 3 * easeOut(boom)) * big;
+      shock.current.scale.set(sc, 1, sc);
+      shockMat.current.opacity = 0.95 * (1 - boom);
+    }
+    if (sparks.current) {
+      sparks.current.visible = p >= land && boom < 1;
+      sparks.current.children.forEach((o, i) => {
+        const a = (i / SPARKS) * Math.PI * 2 + i * 0.37;
+        const r = 1.5 * big * easeOut(boom) * (0.7 + (i % 3) * 0.2);
+        o.position.set(Math.cos(a) * r, 0.3 + (1.2 + (i % 4) * 0.2) * boom - 1.6 * boom * boom, Math.sin(a) * r);
+        o.scale.setScalar(0.22 * (1 - boom * 0.5));
+        sparkMats[i].opacity = 1 - boom;
+      });
+    }
+    // a heavy one shakes the board as it lands
+    if (step.grade >= SUMMON_SHAKE_GRADE && p >= land && p < land + 0.12) {
+      const k = 1 - span(land, land + 0.12);
+      const amt = 0.07 * k * (step.grade / 10);
+      shaken.current.set(Math.sin(t * 0.21) * amt, Math.cos(t * 0.17) * amt, 0);
+      camera.position.add(shaken.current);
     }
   });
   return (
     <group position={base}>
-      <sprite ref={bodySprite} scale={[size, size, 1]} position={[0, lift, 0]} raycast={() => null} renderOrder={11}>
+      <mesh ref={circle} geometry={runeCircleGeo} position={[0, 0.06, 0]} visible={false} raycast={() => null} renderOrder={9}>
+        <meshBasicMaterial ref={circleMat} map={runeCircleTex} color={color} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} toneMapped={false} />
+      </mesh>
+      <sprite ref={column} visible={false} raycast={() => null} renderOrder={12}>
+        <spriteMaterial ref={columnMat} map={lightTex} color={color} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} />
+      </sprite>
+      <group ref={motes} visible={false}>
+        {moteMats.map((m, i) => (
+          <sprite key={i} material={m} raycast={() => null} renderOrder={13} />
+        ))}
+      </group>
+      <sprite ref={bodySprite} visible={false} scale={[size, size, 1]} position={[0, lift, 0]} raycast={() => null} renderOrder={11}>
         <spriteMaterial ref={body} map={unitTexture(step.summonKind, step.side)} transparent opacity={0} alphaTest={0.05} depthWrite={false} />
       </sprite>
-      <sprite ref={light} position={[0, 0.9, 0]} raycast={() => null} renderOrder={12}>
-        <spriteMaterial ref={lightMat} map={lightTex} transparent opacity={0} blending={THREE.AdditiveBlending} depthWrite={false} />
-      </sprite>
+      <mesh ref={shock} geometry={shockGeo} visible={false} position={[0, 0.07, 0]} raycast={() => null} renderOrder={11}>
+        <meshBasicMaterial ref={shockMat} color={color} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} toneMapped={false} />
+      </mesh>
+      <group ref={sparks} visible={false}>
+        {sparkMats.map((m, i) => (
+          <sprite key={i} material={m} raycast={() => null} renderOrder={13} />
+        ))}
+      </group>
     </group>
   );
 }

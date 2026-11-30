@@ -162,6 +162,7 @@ export function paceDelay(r: Replay, index: number, pace: ReplayPace): number {
   return t === null || t === undefined ? pace.aiMs : Math.min(REAL_TIME_CAP_MS, t);
 }
 const AI_THINK_KEY = 'magica.aiThink';
+const GRADES_KEY = 'magica.showGrades';
 const UPKEEP_KEY = 'magica.dev.upkeep';
 function loadAiThink(): AiThink {
   try {
@@ -256,6 +257,9 @@ interface Store {
   hpBars: HpBarsMode;
   /** Show each AI Side's Plan (Posture, Front, Needs, Reserve) under its name. */
   showPlans: boolean;
+  /** Show each Familiar's Grade badge by its sprite (remembered in this browser). */
+  showGrades: boolean;
+  setShowGrades: (on: boolean) => void;
   log: string[];
   aiThinking: boolean;
   /** The turn animation currently playing; `match` updates when it ends. */
@@ -377,7 +381,7 @@ function describe(match: MatchState, e: GameEvent): string | null {
     case 'heal':
       return `${name(e.unitId)} healed ${e.amount}${e.source === 'stone' ? ' (stone)' : ''}`;
     case 'empower':
-      return `${name(e.source)} empowered ${name(e.unitId)}: +${e.amount} ATK until its next Attack`;
+      return `${name(e.source)} empowered ${name(e.unitId)}: +${e.amount} ATK and MAG until its next hit or Heal`;
     case 'summon':
       return `${name(e.by)} summoned ${kindOf(e).name}`;
     case 'capture':
@@ -622,6 +626,21 @@ export const useGame = create<Store>((set, get) => {
     inspected: [],
     hpBars: 'damaged',
     showPlans: false,
+    showGrades: (() => {
+      try {
+        return localStorage.getItem(GRADES_KEY) !== '0';
+      } catch {
+        return true;
+      }
+    })(),
+    setShowGrades: (showGrades) => {
+      try {
+        localStorage.setItem(GRADES_KEY, showGrades ? '1' : '0');
+      } catch {
+        /* storage unavailable */
+      }
+      set({ showGrades });
+    },
     log: [`Match start — ${formatClock(initial.clock)}`],
     aiThinking: false,
     anim: null,

@@ -9,7 +9,7 @@ Any piece on the map that takes turns. A Master has 20 HP; every Familiar has 10
 _Avoid_: Piece, character, monster
 
 **Master**:
-The single leader Unit of each Side. Like a Familiar, it has exactly one Ability and uses ATK or MP, never both (today every Master's Ability is physical: a Strike, or a Shot or Lob for the few that attack at range). It is the only Unit that can Summon, and the only one with MANA, which sets its Side's Mana Income. A Side may have only one of each Familiar on the map at once, except its Signature (up to 3). When it dies, its Side loses. Each Side picks one of thirty Masters before the match; they differ in stats, and a few attack at range or have an Element or Alignment. Every Master's stats fit the Stat Budget. Both Sides may pick the same one.
+The single leader Unit of each Side. Like a Familiar, it has exactly one Ability and uses ATK or MAG, never both (today every Master's Ability is physical: a Strike, or a Shot or Lob for the few that attack at range). It is the only Unit that can Summon, and the only one with MANA, which sets its Side's Mana Income. A Side may have only one of each Familiar on the map at once, except its Signature (up to 3). When it dies, its Side loses. Each Side picks one of thirty Masters before the match; they differ in stats, and a few attack at range or have an Element or Alignment. Every Master's stats fit the Stat Budget. Both Sides may pick the same one.
 _Avoid_: Summoner, hero, commander
 
 **Loadout**:
@@ -17,7 +17,7 @@ A set of exactly 20 of the 40 Familiars: the only Familiars a Side may Summon in
 _Avoid_: Deck, army, roster (as a player-facing term)
 
 **Signature Familiar** (or **Signature**):
-The one Familiar of a Loadout that its Side may have up to 3 of on the map at once (every other Familiar is limited to one). Each copy gets its **Signature Bonus**: +1 to one stat fixed for that Familiar (ATK, DEF, MP, MDF, Speed or Move). Its Cost and Upkeep are unchanged.
+The one Familiar of a Loadout that its Side may have up to 3 of on the map at once (every other Familiar is limited to one). Each copy gets its **Signature Bonus**: +1 to one stat fixed for that Familiar (ATK, DEF, MAG, MDF, Speed or Move). Its Cost and Upkeep are unchanged.
 _Avoid_: Favourite, ace
 
 **Match Setup**:
@@ -69,11 +69,11 @@ A recorded match that can be watched back turn by turn: stepped forward or back,
 _Avoid_: Recording, demo, VOD
 
 **Familiar**:
-A Unit that a Master brings onto a hex next to it, at most 1 Height above or below the Master (water counts at the Water Level). The new Familiar faces the way it was summoned, and so does the Master. There are 40 kinds, ten per Element, one at each Cost from 16 to 88 in steps of 8. Each has exactly one Ability, which sets its Class, and uses ATK or MP, never both.
+A Unit that a Master brings onto a hex next to it, at most 1 Height above or below the Master (water counts at the Water Level). The new Familiar faces the way it was summoned, and so does the Master. There are 40 kinds, ten per Element, one at each Cost from 16 to 88 in steps of 8. Each has exactly one Ability, which sets its Class, and uses ATK or MAG, never both.
 _Avoid_: Summon (as a noun; "Summon" is the Command), monster, minion, creature
 
 **Class**:
-What a Familiar does when it Acts, worked out from its Ability and shown by an icon wherever it appears (the word only in detailed views): **Fighter** (an Ability labelled Attack that hits with ATK against DEF), **Caster** (labelled Attack, hitting with MP against MDF), **Healer** (labelled Heal) or **Support** (labelled Buff, such as Empower, or Debuff). Each Class has its own icon colour (Fighter orange, Caster violet, Healer pink, Support cyan), outlined in the Side Colour. A Master shows the **Master icon**, a gold star, in the same places. A Familiar uses ATK or MP, never both; the stat it doesn't use is 0 and isn't shown.
+What a Familiar does when it Acts, worked out from its Ability and shown by an icon wherever it appears (the word only in detailed views): **Fighter** (an Ability labelled Attack that hits with ATK against DEF), **Caster** (labelled Attack, hitting with MAG against MDF), **Healer** (labelled Heal) or **Support** (labelled Buff, such as Empower, or Debuff). Each Class has its own icon colour (Fighter orange, Caster violet, Healer pink, Support cyan), outlined in the Side Colour. A Master shows the **Master icon**, a gold star, in the same places. A Familiar uses ATK or MAG, never both; the stat it doesn't use is 0 and isn't shown.
 _Avoid_: Role, archetype, type (Move Type is something else)
 
 **Side**:
@@ -82,11 +82,12 @@ _Avoid_: Team, faction, player (when meaning the group of Units)
 
 ## Stats
 
-**Attack (ATK)**: Contributes to the damage of a physical Ability. ATK, DEF, MP and MDF are small numbers (about 0–10) on the same scale as a Familiar's HP: a point of ATK is a point of damage. A Unit whose Ability is magical, or a Heal or Buff, has ATK 0.
+**Attack (ATK)**: Contributes to the damage of a physical Ability. ATK, DEF, MAG and MDF are small numbers (about 0–10) on the same scale as a Familiar's HP: a point of ATK is a point of damage. A Unit whose Ability is magical, or a Heal or Buff, has ATK 0.
 
-Stats are always listed in the order ATK (or MP), DEF, MDF, SPD, MOV, then MANA for a Master.
+Stats are always listed in the order ATK (or MAG), DEF, MDF, SPD, MOV, then MANA for a Master.
 **Defense (DEF)**: Reduces damage taken from physical hits.
-**Magic Power (MP)**: Contributes to the damage or healing of a magical Ability (a heal restores as much HP as the healer's MP). A Unit whose Ability is physical has MP 0, since MP does nothing for it.
+**Magic Power (MAG)**: Contributes to the damage or healing of a magical Ability (a heal restores as much HP as the healer's MAG). A Unit whose Ability is physical has MAG 0, since MAG does nothing for it.
+_Avoid_: MP (its old abbreviation)
 **Mana (MANA)**: A Master-only stat that sets its Side's Mana Income. Not to be confused with **Mana** the resource.
 **Magic Defense (MDF)**: Reduces damage taken from magical hits.
 **Speed (SPD)**: Decides how soon a Unit acts again (see Action Value). Familiars run from about 1 to 7 and Masters from about 4 to 11; 0 is the slowest there is. (Speed was once 6 higher for the same delays.)
@@ -158,7 +159,7 @@ Day runs 08:00–16:00 and Night 20:00–04:00. The hours between are Neutral.
 A match ends 72 Game Clock hours after it starts if no Master has fallen. The Side controlling more Magic Stones then wins; if they are level, the Side with more total HP across its Units; if that is level too, the match is a draw.
 
 **Alignment**:
-Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of Day its ATK, DEF, MP, MDF and (for a Master) MANA are 1 higher; at the opposite one they are 1 lower. Speed and Move are never changed by Alignment. 
+Whether a Unit is tied to Day, to Night, or to neither. At its aligned Time of Day its ATK, DEF, MAG, MDF and (for a Master) MANA are 1 higher; at the opposite one they are 1 lower. Speed and Move are never changed by Alignment. 
 ## Turn structure
 
 **Turn**:
@@ -170,7 +171,7 @@ An Act or a Summon: what a Unit does after its Move, or instead of one, ending i
 _Avoid_: Attack and Magic (as Commands: since one Ability per Unit there is only Act)
 
 **Ability**:
-The one thing a Unit does when it Acts; every Unit has exactly one, shared from a library (editing one changes every Unit that uses it). It has a range (a maximum only, with no minimum), an area, an effect, and for damage a **power**: physical (ATK against DEF; Strike, Shot and Lob are the plain ones) or magical (MP against MDF). It also has a **label**, the Act button's name: Attack, Heal, Buff or Debuff. A Unit may give its Ability its own name (Harpoon for a Shot, say). Abilities are free: they cost no Mana. Damaging abilities only ever hit enemies and Obstacles, never the user or allies, except a Burst. A damaging Ability may carry **riders**: a Hex and/or Entangle on every enemy Unit it hits (not Obstacles, nor allies a Burst catches, nor a Unit the hit kills). Hex and Entangle are also Abilities of their own (Debuffs, enemy Units only). Heals and Empower hit allies and may include the user. Areas reach 1 hex around the aimed hex (2 for a Burst). Facing is always measured from the attacker's hex, for every Unit an area hits. Abilities have no power of their own: their strength comes only from the user's ATK or MP.
+The one thing a Unit does when it Acts; every Unit has exactly one, shared from a library (editing one changes every Unit that uses it). It has a range (a maximum only, with no minimum), an area, an effect, and for damage a **power**: physical (ATK against DEF; Strike, Shot and Lob are the plain ones) or magical (MAG against MDF). It also has a **label**, the Act button's name: Attack, Heal, Buff or Debuff. A Unit may give its Ability its own name (Harpoon for a Shot, say). Abilities are free: they cost no Mana. Damaging abilities only ever hit enemies and Obstacles, never the user or allies, except a Burst. A damaging Ability may carry **riders**: a Hex and/or Entangle on every enemy Unit it hits (not Obstacles, nor allies a Burst catches, nor a Unit the hit kills). Hex and Entangle are also Abilities of their own (Debuffs, enemy Units only). Heals and Empower hit allies and may include the user. Areas reach 1 hex around the aimed hex (2 for a Burst). Facing is always measured from the attacker's hex, for every Unit an area hits. Abilities have no power of their own: their strength comes only from the user's ATK or MAG.
 _Avoid_: Skill, spell (as a code term), Magic Ability (every Ability is an Ability, physical ones too)
 
 **Burst**:
@@ -204,7 +205,7 @@ A flat amount added to damage by the angle between a defender's Facing and the d
 _Avoid_: Backstab bonus, flanking
 
 **Damage**:
-Attacker's ATK − defender's DEF + Element Bonus + Facing Bonus − the defender's terrain cover; MP and MDF for a magical hit. Alignment changes the stats first. A result of 0 or less deals 0: there is no minimum. It is not limited by the defender's remaining HP (the Damage Number shows it all), but HP never drops below 0. For example, ATK 5 against DEF 1 with a Counter from behind deals 5 − 1 + 4 + 2 = 10.
+Attacker's ATK − defender's DEF + Element Bonus + Facing Bonus − the defender's terrain cover; MAG and MDF for a magical hit. Alignment changes the stats first. A result of 0 or less deals 0: there is no minimum. It is not limited by the defender's remaining HP (the Damage Number shows it all), but HP never drops below 0. For example, ATK 5 against DEF 1 with a Counter from behind deals 5 − 1 + 4 + 2 = 10.
 
 **Hex**:
 An effect (an Ability of its own, or a rider on damage) that lowers each enemy Unit it hits's MDF by 3 for 180 Game Clock minutes; both numbers are set per Ability. MDF can go below 0 this way, so magical hits do more. A second Hex doesn't stack: the Unit keeps the larger amount and whichever lasts longer. A **Hexed** Unit shows a violet eye.
@@ -213,7 +214,7 @@ An effect (an Ability of its own, or a rider on damage) that lowers each enemy U
 An effect (an Ability of its own, or a rider on damage) that sets each enemy Unit it hits's MOV to 0 until the end of its next turn: on that turn it can't move, but can still act. An **Entangled** Unit shows a vine.
 
 **Empower**:
-A Buff Ability (Kindle's) that targets one friendly Unit within range 1, the user included, and gives it +3 ATK until its next physical hit. The Unit is then **Empowered**, and shows a golden aura: the bonus counts in the damage previews of its hits, and its next physical hit uses it up. A second Empower before then doesn't stack. It helps only Units that hit with ATK, and can't be given to a Familiar whose ATK is hidden (a Caster, Healer or Support, even when Alignment lifts that ATK to 1), so Kindle can't Empower itself.
+A Buff Ability (Kindle's) that targets one friendly Unit within range 1, the user excluded, and gives it +3 ATK and +3 MAG until its next damaging hit or Heal, which uses it up. The Unit is then **Empowered**, and shows a golden aura; the bonus counts in the previews of its hits and Heals. A second Empower before then doesn't stack. A Unit whose own Ability is Empower can't be Empowered.
 
 **Damage Preview**:
 The exact result of an Act against a target, shown before it is confirmed, as a Damage Number over each target. It shows the Facing Bonus, Element Bonus and cover that went into the number. Hovering a target the active Unit could reach this turn after moving shows the lowest result over every hex it could Act from, and colours those hexes by Facing Bonus: Front yellow, Flank orange, Back red (yellow too when that hit would still deal 0).
@@ -273,6 +274,10 @@ What a Side gains each hour: 2 × Magic Stones controlled × Master MANA: nothin
 
 **Cost**:
 The Mana needed to Summon a Familiar: a multiple of 8, from 16 to 88; each Element has exactly one Familiar at each Cost. It reflects the Familiar's power: its stats (Move most of all), Fly and its Ability (a ranged physical one, or a magical one by its shape), priced from a reference set of Familiars treated as balanced.
+
+**Grade**:
+How strong a Familiar is, from 1 to 10, one Grade per Cost: Cost 16 is Grade 1, each 8 more is one Grade higher, up to Cost 88 at Grade 10. Shown more prominently than Cost, as a badge in the Familiar's Element style, or as "Grade 8" where there is room. Masters have none.
+_Avoid_: G8, tier, level
 
 **Upkeep**:
 A Familiar's hourly drain on its Side's Mana Income, its Cost ÷ 8. Switched off by default (and always off in Online Matches); it can be switched back on for testing, and is expected to be removed.

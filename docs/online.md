@@ -89,3 +89,18 @@ Open the game in two browser profiles (or one normal and one private window), ch
 - **Relay:** there is no TURN relay. Players behind strict networks see "Couldn't connect directly". Adding one is a change to `ICE_SERVERS` in `link.ts`.
 - **Missing features:** matchmaking, ratings, chat, spectators and rematch.
 - **Contested results:** the server stores both reports, but nothing resolves a Contested match yet.
+
+## Feedback email
+
+The game's Feedback form posts to `POST /api/feedback` on this server. Every message is
+stored in the `feedback` table. If the server has a Resend key it also emails the message,
+with any attached Replay as a JSON file. Set these in the Render dashboard:
+
+- `RESEND_API_KEY`: an API key from https://resend.com (the free plan is plenty).
+- `FEEDBACK_TO`: where feedback goes. Without a domain verified in Resend, this must be
+  the address the Resend account was created with.
+- `FEEDBACK_FROM` (optional): the sender, once you have a verified domain. The default is
+  Resend's test sender.
+
+Without the key or `FEEDBACK_TO`, feedback is only stored in the database. One address
+may send 3 messages per 10 minutes.

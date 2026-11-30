@@ -111,3 +111,43 @@ describe('online server', () => {
     sb.ws.close();
   });
 });
+
+describe('feedback', () => {
+  it('stores feedback, emails it (with the Replay attached), and limits how often one address sends', async () => {
+    const { resendMailer, feedbackEmail } = await import('./feedback');
+    const sent: { url: string; body: Record<string, unknown> }[] = [];
+    const fakeFetch = (async (url: string, init: { body: string }) => {
+      sent.push({ url, body: JSON.parse(init.body) });
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+    // not configured: no mailer
+    expect(resendMailer({}, fakeFetch)).toBeNull();
+    const mailer = resendMailer({ RESEND_API_KEY: 'k', FEEDBACK_TO: 'me@example.com' }, fakeFetch)!;
+    const db = await openDb(':memory:');
+    const server = createApp({ db, mailer });
+    await new Promise<void>((r) => server.listen(0, r));
+    const port = (server.address() as AddressInfo).port;
+    close = () => server.close();
+    const post = async (body: unknown) => {
+      const res = await fetch(`http://localhost:${port}/api/feedback`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      return { status: res.status, data: await res.json() };
+    };
+    expect((await post({ kind: 'bug', message: '   ' })).status).toBe(400);
+    const ok = await post({ kind: 'bug', message: 'The Hydra walked through a wall\nsecond line', replyTo: 'player@example.com', meta: { version: 'v1' }, replay: '{"format":"magica-replay"}' });
+    expect(ok).toEqual({ status: 200, data: { ok: true, emailed: true } });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe('https://api.resend.com/emails');
+    expect(sent[0].body.to).toEqual(['me@example.com']);
+    expect(sent[0].body.subject).toBe('[magica bug] The Hydra walked through a wall');
+    expect(sent[0].body.reply_to).toBe('player@example.com');
+    expect((sent[0].body.attachments as { filename: string }[])[0].filename).toMatch(/replay/);
+    const rows = await db.client.execute('SELECT kind, message, emailed, replay IS NOT NULL AS has FROM feedback');
+    expect(rows.rows[0]).toMatchObject({ kind: 'bug', emailed: 1, has: 1 });
+    // a made-up reply address is dropped; three messages per address per 10 minutes
+    await post({ kind: 'idea', message: 'two', replyTo: 'not an email' });
+    expect(sent[1].body.reply_to).toBeUndefined();
+    await post({ kind: 'other', message: 'three' });
+    expect((await post({ kind: 'other', message: 'four' })).status).toBe(429);
+    expect(feedbackEmail({ id: 9, kind: 'idea', message: 'x', replyTo: null, meta: null, replay: null }).attachment).toBeNull();
+  });
+});

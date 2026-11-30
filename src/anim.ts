@@ -19,6 +19,7 @@ import {
   pathTo,
   previewEffects,
   maxHpOf,
+  gradeOf,
   reachable,
   autoFacing,
   facingAfterCommand,
@@ -69,7 +70,14 @@ export type AnimStep =
   | { kind: 'empower'; from: Hex; to: Hex; t0: number; t1: number }
   /** Stone Heal at the start of the next unit's turn: a soft green glow rises from its Stone. */
   | { kind: 'stoneHeal'; unitId: number; hex: Hex; t0: number; t1: number }
-  | { kind: 'summon'; unitId: number; from: Hex; target: Hex; summonKind: string; side: SideId; facing: Dir; t0: number; t1: number };
+  /**
+   * A Summon: the Master steps toward the hex and glows; a rune circle in the Familiar's
+   * Element colour draws itself there, a column of light rises with motes spiralling up,
+   * the Familiar forms in the light above and drops onto the hex, landing with a
+   * shockwave and a burst of sparks (and, from Grade 7, a shake of the board). Bigger
+   * and longer the higher its Grade.
+   */
+  | { kind: 'summon'; unitId: number; from: Hex; target: Hex; summonKind: string; side: SideId; facing: Dir; element: Element | null; grade: number; t0: number; t1: number };
 
 export interface TurnAnim {
   /** performance.now() at which the animation started. */
@@ -140,7 +148,12 @@ const MELEE_MS = 520;
 export const WINDUP_MS = { draw: 320, cast: 400, gather: 440 } as const;
 const MELEE_IMPACT = 0.55; // fraction of the melee step when the bonk lands
 const HIT_MS = 220;
-export const SUMMON_MS = 1250;
+/** How long a Summon plays: from 1.3 s at Grade 1 to 2 s at Grade 10. */
+export function summonMs(grade: number): number {
+  return Math.round(1300 + (700 * (Math.max(1, Math.min(10, grade)) - 1)) / 9);
+}
+/** The Grade from which landing shakes the board. */
+export const SUMMON_SHAKE_GRADE = 7;
 export const CAPTURE_MS = 1100;
 /** Flipping the other Side's Stone: longer, and doubly satisfying. */
 export const FLIP_MS = 1500;
@@ -154,7 +167,7 @@ export const STONE_HEAL_PEAK = 0.5;
 /** Fraction of the Empower step when the bonus lands. */
 export const EMPOWER_PEAK = 0.6;
 /** Phases of the summon step as fractions of its duration. */
-export const SUMMON_PHASES = { approachEnd: 0.24, lightStart: 0.18, fadeStart: 0.36, fadeEnd: 0.74, backStart: 0.8 } as const;
+export const SUMMON_PHASES = { approachEnd: 0.2, circleStart: 0.05, circleFull: 0.3, columnStart: 0.24, formStart: 0.36, land: 0.7, backStart: 0.82 } as const;
 
 /** A move's path as the rules take it (the same fixed shortest path its animation shows). */
 function movePath(before: MatchState, unitId: number, to: Hex): Hex[] {
@@ -346,10 +359,12 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
       summonKind: cmd.kind,
       side: unit.side,
       facing: cmd.dir,
+      element: kindOf(cmd.kind).element,
+      grade: gradeOf(kindOf(cmd.kind)) ?? 1,
       t0: t,
-      t1: t + SUMMON_MS,
+      t1: t + summonMs(gradeOf(kindOf(cmd.kind)) ?? 1),
     });
-    t += SUMMON_MS;
+    t += summonMs(gradeOf(kindOf(cmd.kind)) ?? 1);
   }
 
   // it turns as it arrives (Auto-Facing), then to its target as it acts

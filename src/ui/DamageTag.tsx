@@ -43,6 +43,7 @@ export function DamageNumber({ kind, amount, lethal, hex, entangle }: { kind: 'd
         <span>+{amount}</span>
         <span className="dmg-icon">
           <Icon name="atk" size={Math.round(size * 0.9)} />
+          <Icon name="mp" size={Math.round(size * 0.9)} />
         </span>
       </div>
     );

@@ -10,6 +10,7 @@ import {
   ELEMENTS,
   FAMILIARS,
   formatClock,
+  gradeOf,
   inRoster,
   isSignature,
   onMap,
@@ -28,7 +29,7 @@ import {
   type MatchState,
   type SideId,
 } from '../rules';
-import { onlineSide, useGame } from '../store';
+import { onlineSide, summonOptions, useGame } from '../store';
 import { useOnline } from '../online/session';
 import { loadIdentity } from '../online/api';
 import { animElapsed } from '../anim';
@@ -37,6 +38,7 @@ import { ClassIcon, Icon } from './icons';
 import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
 import { makePlan } from '../ai/plan';
+import { GradeBadge } from './Grade';
 
 /** A Master's HP dividers: one per HP, a coloured one every 5 (so its HP reads at a glance), none beyond the HP it has. */
 function hpMarks(hp: number): { at: number; cls: string }[] {
@@ -152,7 +154,7 @@ function ChunkView({ c, kind }: { c: Chunk; kind: ChunkKind }) {
  * One bar running out from the centre (`fill` as a fraction of its full length; above 1
  * wraps into laps). `marks`: divider positions, as fractions of the full length.
  */
-function Bar({ className, fill, chunks, kind, title, marks = [] }: { className: string; fill: number; chunks?: Chunk[]; kind?: ChunkKind; title?: string; marks?: (number | { at: number; cls: string })[] }) {
+function Bar({ className, fill, chunks, kind, title, marks = [], spend }: { className: string; fill: number; chunks?: Chunk[]; kind?: ChunkKind; title?: string; marks?: (number | { at: number; cls: string })[]; spend?: { from: number; to: number; amount: number } }) {
   const lap1 = Math.min(1, Math.max(0, fill));
   const lap2 = Math.min(1, Math.max(0, fill - 1));
   const laps = Math.floor(Math.max(0, fill - 1e-9));
@@ -162,6 +164,14 @@ function Bar({ className, fill, chunks, kind, title, marks = [] }: { className: 
       {lap2 > 0 && <div className="hud-fill lap2" style={{ ['--f' as string]: lap2 }} />}
       {laps >= 2 && <span className="hud-laps">×{laps + 1}</span>}
       {chunks?.map((c) => <ChunkView key={c.key} c={c} kind={c.kind ?? kind!} />)}
+      {spend && (
+        <>
+          <div className="hud-chunk spend" style={{ ['--from' as string]: spend.from, ['--to' as string]: spend.to }} />
+          <div className="hud-loss spend" style={{ ['--at' as string]: (spend.from + spend.to) / 2 }}>
+            −{spend.amount}
+          </div>
+        </>
+      )}
       {marks.map((m) => {
         const { at, cls } = typeof m === 'number' ? { at: m, cls: '' } : m;
         return <div key={at} className={`hud-mark ${cls}`} style={{ ['--at' as string]: at }} />;
@@ -191,6 +201,15 @@ function SideHud({ side }: { side: SideId }) {
   const hp = useShownMasterHp(side);
   const showPlans = useGame((s) => s.showPlans);
   const [loadoutOpen, setLoadoutOpen] = useState(false);
+  // the Cost of the Familiar its Master is about to Summon (hovered in the Summon panel, or being placed)
+  const phase = useGame((s) => s.phase);
+  const hoverSummon = useGame((s) => s.hoverSummon);
+  const spendCost = useMemo(() => {
+    const kindId = phase.kind === 'summon' ? phase.summonKind : phase.kind === 'turn' ? hoverSummon : null;
+    if (!kindId || match.units.find((u) => u.id === match.activeUnitId)?.side !== side) return null;
+    const o = summonOptions(match).find((x) => x.kind.id === kindId);
+    return o?.ok ? o.kind.cost : null;
+  }, [phase, hoverSummon, match, side]);
   // Mana paid at an hour mark shows as the running clock passes it
   const realMana = match.sides[side].mana;
   const shownClock = useShownClock((c) => c.clock);
@@ -266,7 +285,14 @@ function SideHud({ side }: { side: SideId }) {
           <span className="hud-num hp">{hp}</span>
         </div>
         <div className="hud-mana-wrap">
-          <Bar className="mana" fill={mana / MANA_MAX} chunks={manaChunks} kind="mana" title={`Mana ${mana}/${MANA_MAX}`} />
+          <Bar
+            className="mana"
+            fill={mana / MANA_MAX}
+            chunks={manaChunks}
+            kind="mana"
+            title={`Mana ${mana}/${MANA_MAX}`}
+            spend={spendCost !== null ? { from: Math.min(1, mana / MANA_MAX), to: Math.max(0, (mana - spendCost) / MANA_MAX), amount: spendCost } : undefined}
+          />
           <span className="hud-num mana">{mana}</span>
         </div>
         <div className={`hud-econ ${upkeepOn ? '' : 'no-upkeep'}`}>
@@ -352,6 +378,9 @@ export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; o
                   }}
                 >
                   <img src={unitIconUrl(k.id, side)} alt="" />
+                  <span className="grade">
+                    <GradeBadge grade={gradeOf(k)!} element={k.element} size={18} />
+                  </span>
                   <span className="cls">
                     <ClassIcon kind={k} size={12} />
                   </span>

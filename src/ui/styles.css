@@ -651,3 +651,25 @@ button:disabled { opacity: 0.4; cursor: default; }
 .replay-bar .watch-turn { min-width: 64px; }
 /* the Game Clock running between turns */
 .hud-clock.running span { color: #fff6c2; text-shadow: 0 2px 0 #000, 0 0 8px #ffd23f88; }
+
+/* Grade: a badge in the Element's shape; on tiles top-left, the Class icon below it */
+.grade-badge { vertical-align: middle; flex: none; filter: drop-shadow(0 1px 0 #0008); }
+.grade-text { font-weight: 900; letter-spacing: 0.03em; }
+.summon-tile .grade, .loadout-tile .grade { position: absolute; top: 0; left: 1px; line-height: 0; z-index: 1; }
+.summon-tile .cls, .loadout-tile .cls { top: 20px !important; left: 4px !important; }
+.loadout-strip:not(.big) .loadout-tile .cls { top: 14px !important; }
+.sc-name .grade-badge { margin-right: 2px; }
+
+/* the Mana a Summon would spend: striped and pulsing, with its Cost */
+.hud-chunk.spend {
+  width: calc((var(--from) - var(--to)) * 100%); z-index: 1; animation: spend-pulse 0.9s ease-in-out infinite alternate;
+  background: repeating-linear-gradient(45deg, #ffffffcc 0 4px, #8ac8ff55 4px 8px); box-shadow: 0 0 6px #8ac8ff;
+}
+@keyframes spend-pulse { from { opacity: 0.55; } to { opacity: 1; } }
+.hud-loss.spend { color: #cfe8ff; -webkit-text-stroke: 4px #000a1a; font-size: 15px; animation: none; opacity: 1; }
+
+/* the Feedback window */
+.feedback { width: 380px; display: flex; flex-direction: column; gap: 6px; }
+.feedback textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.feedback input[type='email'] { width: 100%; box-sizing: border-box; margin-top: 2px; }
+.feedback .right { text-align: right; }

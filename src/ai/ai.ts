@@ -39,7 +39,6 @@ import {
   isSignature,
   summonableKinds,
   planAct,
-  isPhysical,
   powerOf,
   shotAllowed,
   trajectoryOf,
@@ -797,11 +796,11 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
                 }
               }
             } else if (e.kind === 'empower') {
-              // worth the extra damage on its next physical hit; nothing if it already has it, or hits with MP
+              // worth the extra damage (or healing) of its next hit or Heal; nothing if it already has it
               const tk = kindOf(t);
-              if (t.side === me.side && (t.empowered ?? 0) < e.amount && isPhysical(tk.ability)) {
+              if (t.side === me.side && (t.empowered ?? 0) < e.amount && (tk.ability.kind === 'damage' || tk.ability.kind === 'heal')) {
                 const pos = t.id === me.id ? dest : t.pos;
-                const reach = tk.stats.mov + (tk.ability.kind === 'water' ? 0 : tk.ability.range) + 1;
+                const reach = tk.stats.mov + tk.ability.range + 1;
                 const soon = state.units.some((u) => u.side !== me.side && hexDistance(u.pos, pos) <= reach);
                 score += w.empower * e.amount * w.damage * (soon ? 1 : w.empowerIdle);
               }

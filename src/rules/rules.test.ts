@@ -37,7 +37,6 @@ import {
   classOf,
   isPhysical,
   powerStat,
-  atkHidden,
   autoFacing,
   enemyZoc,
   facingToward,
@@ -159,7 +158,7 @@ describe('roster', () => {
     for (const e of ELEMENTS) expect(FAMILIARS.filter((k) => k.element === e && classOf(k) !== 'fighter').length, e).toBeGreaterThanOrEqual(4);
   });
 
-  it('works out each Familiar\'s Class and button from its Ability, and warns about an unused ATK or MP', async () => {
+  it('works out each Familiar\'s Class and button from its Ability, and warns about an unused ATK or MAG', async () => {
     const { abilityLabel, kindWarnings, FAMILIARS: roster } = await import('./index');
     const cls = (id: string) => classOf(kindOf(id));
     expect(cls('minotaur')).toBe('fighter'); // Strike
@@ -171,7 +170,7 @@ describe('roster', () => {
     expect(abilityLabel({ ...kindOf('wisp').ability, label: 'debuff' })).toBe('debuff');
     expect(classOf({ ...kindOf('pyromancer'), ability: { ...kindOf('pyromancer').ability, label: 'debuff' } })).toBe('support');
     const both = { ...kindOf('minotaur'), stats: { ...kindOf('minotaur').stats, mp: 4 } };
-    expect(kindWarnings(both, roster).join()).toMatch(/MP 4 does nothing/);
+    expect(kindWarnings(both, roster).join()).toMatch(/MAG 4 does nothing/);
   });
 
   it('uses short names, max-only ranges, and Abilities that cost no Mana', () => {
@@ -1106,21 +1105,24 @@ describe('Empower', () => {
     expect(getUnit(applyTurn(r3.state, { ...again, to: getUnit(r3.state, kindle.id).pos }).state, ally.id).empowered).toBe(3);
   });
 
-  it('never goes to a Familiar whose ATK is hidden: not Kindle itself, nor an aligned Caster at its Time of Day', () => {
+  it('goes to any ally but one whose own Ability is Empower (so not Kindle itself), and boosts ATK and MAG until the next hit or Heal', async () => {
+    const { applyStep, computeDamage } = await import('./index');
     const state = createMatch(testMap(8, 8));
-    state.clock = 22 * 60; // Night
     state.units = state.units.filter((u) => kindOf(u).isMaster);
     for (const u of state.units) u.pos = u.side === 0 ? hex(3, 4) : hex(7, 0);
     const kindle = place(state, 'wisp', 0, 3, 3);
-    const coral = place(state, 'crab', 0, 4, 3); // a Night Caster: ATK 0, lifted to 1 at Night
-    expect(atkHidden(kindOf(coral))).toBe(true);
+    const coral = place(state, 'crab', 0, 4, 3); // a Caster: hits with MAG
     activate(state, kindle);
     const at = (h: Hex) => validateTurn(state, { unitId: kindle.id, to: kindle.pos, facing: 0, command: { type: 'act', target: h } });
     expect(at(kindle.pos)).not.toBeNull();
-    expect(at(coral.pos)).not.toBeNull();
-    // a Master's ATK is never hidden
-    const master = state.units.find((u) => kindOf(u).isMaster && u.side === 0)!;
-    expect(at(master.pos)).toBeNull();
+    expect(at(coral.pos)).toBeNull();
+    const st = applyStep(state, { type: 'act', target: coral.pos }).state;
+    const empowered = getUnit(st, coral.id);
+    expect(empowered.empowered).toBe(3);
+    // its magical hit is 3 stronger
+    const foe = { ...st.units.find((u) => u.side === 1)! , pos: hex(5, 3) };
+    const plain = computeDamage(st, { ...empowered, empowered: undefined }, empowered.pos, foe, 'magic').amount;
+    expect(computeDamage(st, empowered, empowered.pos, foe, 'magic').amount).toBe(plain + 3);
   });
 });
 

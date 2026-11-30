@@ -220,3 +220,9 @@ export function maxHpOf(x: { kind?: string } | object): number {
   const id = (x as { kind?: string }).kind;
   return id && KINDS.get(id)?.isMaster ? MASTER_HP : MAX_HP;
 }
+
+/** A Familiar's Grade, 1–10: one per Cost, from Cost 16 (Grade 1) up in steps of 8. Masters have none. */
+export function gradeOf(kind: { isMaster: boolean; cost: number }): number | null {
+  if (kind.isMaster) return null;
+  return Math.max(1, Math.min(10, Math.round((kind.cost - 16) / 8) + 1));
+}

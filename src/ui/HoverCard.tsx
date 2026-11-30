@@ -10,6 +10,7 @@ import {
   classOf,
   CLASS_NAME,
   formatClock,
+  gradeOf,
   isSignature,
   kindOf,
   maxHpOf,
@@ -19,9 +20,10 @@ import {
 import { onlineSide, useGame } from '../store';
 import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
 import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
-import { StatGrid, abilityText, hiddenStat } from './Stats';
+import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
 import { SignatureStar } from './LoadoutView';
 import { FamiliarDetail } from './FamiliarCard';
+import { GradeBadge, GradeText } from './Grade';
 
 /** A Familiar hovered in a Master's Loadout (outside the map). */
 export const useLoadoutHover = create<{ kind: { id: string; side: SideId; signature: boolean } | null }>(() => ({ kind: null }));
@@ -91,11 +93,11 @@ export function UnitCard({ unitId }: { unitId: number }) {
   return (
     <div className="window summon-card">
       <div className="title" style={{ color: SIDE_COLORS[u.side] }}>
-        {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
+        {gradeOf(k) !== null && <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} />} {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
         {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
         {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}
         {u.signature && (
-          <span className="small" title={`Signature: +1 ${signatureStatOf(k).toUpperCase()}`}>
+          <span className="small" title={`Signature: +1 ${STAT_NAME[signatureStatOf(k)]}`}>
             {' '}
             <SignatureStar size={12} />
           </span>
@@ -113,8 +115,8 @@ export function UnitCard({ unitId }: { unitId: number }) {
           <div className="muted">Move Type: {k.moveTypes.join(' + ')}</div>
         </div>
       </div>
-      <StatGrid stats={k.stats} base={kindOf({ kind: u.kind, signature: u.signature }).stats} align={align} atkBonus={u.empowered ?? 0} hide={hiddenStat(k)} boosted={u.signature ? signatureStatOf(k) : undefined} />
-      {!!u.empowered && <div className="good small">Empowered: +{u.empowered} ATK until its next physical hit</div>}
+      <StatGrid stats={k.stats} base={kindOf({ kind: u.kind, signature: u.signature }).stats} align={align} powerBonus={u.empowered ?? 0} hide={hiddenStat(k)} boosted={u.signature ? signatureStatOf(k) : undefined} />
+      {!!u.empowered && <div className="good small">Empowered: +{u.empowered} ATK and MAG until its next hit or Heal</div>}
       {u.hex && (
         <div className="small hexed">
           <Icon name="hex" size={12} /> Hexed: −{u.hex.amount} MDF until {formatClock(u.hex.until)}
@@ -128,7 +130,11 @@ export function UnitCard({ unitId }: { unitId: number }) {
       <div className="muted small">
         <ClassIcon kind={k} size={12} /> {k.isMaster ? 'Master' : CLASS_NAME[classOf(k)]} · {abilityDisplayName(k)}: {abilityText(k.ability)}
       </div>
-      {!k.isMaster && <div className="muted small">Cost {k.cost}◆{match.upkeep ? ` · Upkeep ${k.cost / 8}` : ''}</div>}
+      {!k.isMaster && (
+        <div className="small">
+          <GradeText grade={gradeOf(k)!} element={k.element} /> <span className="muted">· Cost {k.cost}◆{match.upkeep ? ` · Upkeep ${k.cost / 8}` : ''}</span>
+        </div>
+      )}
     </div>
   );
 }
