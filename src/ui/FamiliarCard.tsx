@@ -29,7 +29,9 @@ export function FamiliarDetail({ kindId, side, signature = false, compact = fals
           <CostTag cost={k.cost} upkeep={!!match.upkeep} />
         </div>
         <div className="unit-card">
-          <AnimatedSprite kind={k.id} side={side} className="sc-sprite small" />
+          <span className="portrait">
+            <AnimatedSprite kind={k.id} side={side} />
+          </span>
           <div className="muted small">{k.moveTypes.join(' + ')}</div>
         </div>
         <StatGrid stats={k.stats} align={align} hide={hiddenStat(k)} boosted={signature ? signatureStatOf(k) : undefined} />

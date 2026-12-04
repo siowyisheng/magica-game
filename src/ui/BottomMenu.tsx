@@ -151,6 +151,8 @@ function CodeEntry({ onDone }: { onDone: () => void }) {
         key={wrong}
         className={wrong ? 'wrong' : ''}
         autoFocus
+        placeholder="Type a code"
+        aria-label="Code"
         value={code}
         maxLength={5}
         spellCheck={false}
@@ -177,28 +179,22 @@ function Settings() {
   return (
     <div className="settings">
       <div className="title">Settings</div>
-      <label title="A badge by each Familiar with its Grade (1–10), in its Element's style">
+      <div className="set-head">Display</div>
+      <label title="A badge by each Familiar with its Grade (1–10), in its Element's colour">
         <input type="checkbox" checked={showGrades} onChange={(e) => setShowGrades(e.target.checked)} /> Show Grade on Units
       </label>
       <label title="Show what each AI Side is trying to do: its Posture, Front, summon Needs and Reserve">
         <input type="checkbox" checked={showPlans} onChange={(e) => setShowPlans(e.target.checked)} /> Show AI plans
       </label>
-      <label title="How long the AI pauses before each move and Command">
-        AI thinking time{' '}
-        <select value={aiThink} onChange={(e) => setAiThink(Number(e.target.value) as AiThink)}>
-          <option value={0}>Off</option>
-          <option value={2000}>2 s</option>
-          <option value={4000}>4 s</option>
-        </select>
-      </label>
-      <label>
-        Floating HP bars{' '}
+      <label className="set-row">
+        <span>Floating HP bars</span>
         <select value={hpBars} onChange={(e) => setHpBars(e.target.value as HpBarsMode)}>
           <option value="damaged">When damaged</option>
           <option value="always">Always</option>
           <option value="off">Off (no AV bars either)</option>
         </select>
       </label>
+      <div className="set-head">Players</div>
       {!watching && !online && (
         <>
           <label>
@@ -209,11 +205,39 @@ function Settings() {
           </label>
         </>
       )}
+      <label className="set-row" title="How long the AI pauses before each move and Command">
+        <span>AI thinking time</span>
+        <select value={aiThink} onChange={(e) => setAiThink(Number(e.target.value) as AiThink)}>
+          <option value={0}>Off</option>
+          <option value={2000}>2 s</option>
+          <option value={4000}>4 s</option>
+        </select>
+      </label>
+      <div className="set-head">Sound</div>
       <SoundOptions />
-      <div className="muted small">Wheel: zoom · Right-drag or WASD: pan · Click a hex: face it · Right-click: undo the move · Space: End Turn · Q / E: turn · P: Pause</div>
+      <div className="set-head">Controls</div>
+      <dl className="keys">
+        {CONTROLS.map(([k, what]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{what}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
+
+/** The controls, listed in Settings (the match screen itself carries no instructions). */
+const CONTROLS: [string, string][] = [
+  ['Wheel', 'Zoom'],
+  ['Right-drag / WASD', 'Pan'],
+  ['Q / E', 'Turn the view'],
+  ['Click a hex', 'Move, Act, or face it'],
+  ['Right-click', 'Undo the move'],
+  ['Space', 'End Turn'],
+  ['P', 'Pause'],
+];
 
 function SoundOptions() {
   const { music, sfx, muted, track, setMusic, setSfx, toggleMute, skipTrack } = useAudio();

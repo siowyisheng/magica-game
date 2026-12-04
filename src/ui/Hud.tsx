@@ -313,7 +313,7 @@ function SideHud({ side }: { side: SideId }) {
         </div>
         {showPlans && match.sides[side].ai && match.winner === null && <AiPlanLine side={side} />}
       </div>
-      {loadoutOpen && !own && <PortraitLoadout side={side} />}
+      {loadoutOpen && !own && <PortraitLoadout side={side} name={shownName} onClose={() => setLoadoutOpen(false)} />}
     </div>
   );
 }
@@ -333,9 +333,15 @@ function AiPlanLine({ side }: { side: SideId }) {
  * A Master's Loadout, hanging below its portrait: its Familiars by Element, cheapest
  * first, the Signature starred, those already on the map and those it can't afford yet marked.
  */
-function PortraitLoadout({ side }: { side: SideId }) {
+function PortraitLoadout({ side, name, onClose }: { side: SideId; name: string; onClose: () => void }) {
   return (
     <div className="portrait-loadout window">
+      <div className="pl-head">
+        <span>{name ? `${name}’s Loadout` : 'Loadout'}</span>
+        <button className="pl-close" onClick={onClose} title="Close" aria-label="Close">
+          ✕
+        </button>
+      </div>
       <LoadoutGrid side={side} />
     </div>
   );

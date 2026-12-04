@@ -105,7 +105,9 @@ export function UnitCard({ unitId }: { unitId: number }) {
         {!k.isMaster && <CostTag cost={k.cost} upkeep={!!match.upkeep} />}
       </div>
       <div className="unit-card">
-        <img src={unitIconUrl(u.kind, u.side)} alt="" />
+        <span className="portrait">
+          <img src={unitIconUrl(u.kind, u.side)} alt="" />
+        </span>
         <div>
           <div className={`hp-bar big ${maxHpOf(u) > 10 ? 'master' : ''}`}>
             {Array.from({ length: maxHpOf(u) }, (_, i) => (

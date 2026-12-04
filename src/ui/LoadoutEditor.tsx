@@ -92,7 +92,7 @@ export function LoadoutEditor() {
             </b>
             {perElement.map(([e, n]) => (
               <span key={e} style={{ color: ELEMENT_COLORS[e] }}>
-                {e} {n}
+                {e[0].toUpperCase() + e.slice(1)} {n}
               </span>
             ))}
             <span className="spacer" />
@@ -129,10 +129,10 @@ export function LoadoutEditor() {
         </div>
 
         <div className="window editor-side">
-          <div className="title">Problems</div>
-          {problems.length ? problems.map((p) => <div key={p} className="bad small">• {p}</div>) : <div className="good small">Ready.</div>}
+          <div className="title">{problems.length ? 'Problems' : 'Status'}</div>
+          {problems.length ? problems.map((p) => <div key={p} className="bad small">• {p}</div>) : <div className="good small">✓ Ready to play</div>}
           <div className="btn-row">
-            <button disabled={!canSave} onClick={() => save(false)}>
+            <button className="primary" disabled={!canSave} onClick={() => save(false)}>
               Save
             </button>
             <button disabled={loadoutProblemsOnly(draft.familiars)} onClick={() => save(true)}>
@@ -140,6 +140,7 @@ export function LoadoutEditor() {
             </button>
           </div>
           <button
+            className="danger"
             disabled={!draft.id}
             onClick={() => {
               if (!draft.id || !window.confirm(`Delete “${draft.name}”?`)) return;

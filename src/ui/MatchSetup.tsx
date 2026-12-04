@@ -143,7 +143,7 @@ export function MatchSetupDialog() {
           </button>
           <span className="spacer" />
           <button onClick={() => setOpen(false)}>Cancel</button>
-          <button className="play" onClick={() => start({ ...setup, mapId })}>
+          <button className="primary" onClick={() => start({ ...setup, mapId })}>
             Start
           </button>
         </div>

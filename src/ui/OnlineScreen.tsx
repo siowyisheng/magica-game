@@ -67,7 +67,7 @@ export function OnlineScreen() {
     <div className="devtool online-screen">
       <div className="editor-top window">
         <b>Online</b>
-        <span className="muted small">
+        <span className={`muted small server-status ${server}`}>
           {server === 'waking' ? 'Waking the server (it can take a minute)…' : server === 'up' ? 'Server ready' : `Can’t reach the server (${SERVER_URL})`}
         </span>
         <span className="spacer" />
@@ -116,7 +116,7 @@ export function OnlineScreen() {
               ))}
             </select>
           </label>
-          <button disabled={!ready} onClick={() => go(() => startOnline({ name, map: mapFor(mapId), time: { turnMs, bankMs } }))}>
+          <button className="primary" disabled={!ready} onClick={() => go(() => startOnline({ name, map: mapFor(mapId), time: { turnMs, bankMs } }))}>
             Create
           </button>
           <div className="muted small">You’ll get a Game ID to send to the other player.</div>
@@ -127,7 +127,7 @@ export function OnlineScreen() {
             <span>Game ID</span>
             <input value={code} maxLength={6} placeholder="ABC123" onChange={(e) => setCode(e.target.value.toUpperCase())} />
           </label>
-          <button disabled={!ready || code.trim().length !== 6} onClick={() => go(() => startOnline({ name, gameId: code }))}>
+          <button className="primary" disabled={!ready || code.trim().length !== 6} onClick={() => go(() => startOnline({ name, gameId: code }))}>
             Join
           </button>
           {rejoin && (
