@@ -37,6 +37,7 @@ export function LoadoutEditor() {
     setDraft((d) => f({ ...d, familiars: [...d.familiars] }));
     setDirty(true);
   };
+  const shown = hover ?? draft.signature ?? FAMILIARS[0].id;
   const problems = saveProblems(draft.name, draft.familiars, draft.signature, draft.id);
   const canSave = problems.length === 0;
 
@@ -110,22 +111,29 @@ export function LoadoutEditor() {
             <button onClick={() => change((d) => ({ ...d, familiars: [], signature: null }))}>Clear</button>
             <button onClick={() => change((d) => ({ ...d, familiars: FAMILIARS.map((s) => s.id) }))}>All</button>
           </div>
-          <LoadoutStrip
-            familiars={draft.familiars}
-            signature={draft.signature}
-            side={0}
-            big
-            onHover={setHover}
-            onToggle={(id) =>
-              change((d) => {
-                const out = d.familiars.includes(id);
-                return { ...d, familiars: out ? d.familiars.filter((x) => x !== id) : [...d.familiars, id], signature: out && d.signature === id ? null : d.signature };
-              })
-            }
-            onSignature={(id) => change((d) => ({ ...d, familiars: d.familiars.includes(id) ? d.familiars : [...d.familiars, id], signature: id }))}
-          />
-          <div className="muted small">Click a Familiar to add or remove it; right-click one to make it the Signature. Darkened Familiars are left out.</div>
-          <div className="loadout-card">{hover && <FamiliarDetail kindId={hover} side={0} signature={hover === draft.signature} />}</div>
+          <div className="loadout-work">
+            <div>
+              <LoadoutStrip
+                familiars={draft.familiars}
+                signature={draft.signature}
+                side={0}
+                big
+                onHover={(id) => id && setHover(id)}
+                onToggle={(id) =>
+                  change((d) => {
+                    const out = d.familiars.includes(id);
+                    return { ...d, familiars: out ? d.familiars.filter((x) => x !== id) : [...d.familiars, id], signature: out && d.signature === id ? null : d.signature };
+                  })
+                }
+                onSignature={(id) => change((d) => ({ ...d, familiars: d.familiars.includes(id) ? d.familiars : [...d.familiars, id], signature: id }))}
+              />
+              <div className="muted small">Click a Familiar to add or remove it; right-click one to make it the Signature. Darkened Familiars are left out.</div>
+            </div>
+            {/* the last Familiar pointed at stays shown; before that, the Signature or the first Familiar */}
+            <div className="loadout-card">
+              <FamiliarDetail kindId={shown} side={0} signature={shown === draft.signature} />
+            </div>
+          </div>
         </div>
 
         <div className="window editor-side">
