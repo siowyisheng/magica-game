@@ -86,7 +86,20 @@ export function LoadoutStrip({
                   className={`loadout-tile ${inSet(s.id) ? 'in' : 'out'} ${sig ? 'sig' : ''} ${onToggle ? 'clickable' : ''}`}
                   title={`${s.name} · Grade ${gradeOf(s)} · ${s.cost}◆${sig ? ` · Signature (+1 ${STAT_NAME[signatureStatOf(s)]})` : ''}${inSet(s.id) ? '' : ' · not in this Loadout'}`}
                   style={{ background: `${ELEMENT_COLORS[e]}${inSet(s.id) ? '30' : '10'}` }}
+                  tabIndex={onToggle ? 0 : undefined}
+                  aria-pressed={onToggle ? inSet(s.id) : undefined}
                   onClick={onToggle ? () => onToggle(s.id) : undefined}
+                  onKeyDown={
+                    onToggle
+                      ? (ev) => {
+                          if (ev.key !== 'Enter' && ev.key !== ' ') return;
+                          ev.preventDefault();
+                          onToggle(s.id);
+                        }
+                      : undefined
+                  }
+                  onFocus={onHover ? () => onHover(s.id) : undefined}
+                  onBlur={onHover ? () => onHover(null) : undefined}
                   onContextMenu={
                     onSignature
                       ? (ev) => {

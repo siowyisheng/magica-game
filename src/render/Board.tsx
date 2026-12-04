@@ -160,27 +160,35 @@ const ringGeo = new THREE.RingGeometry(0.74, 0.92, 6).rotateX(-Math.PI / 2).rota
 const STONE_NEUTRAL = '#9a84d8'; // soft violet: unlike any Theme's ground (glow brightens it)
 
 /**
- * The top of a Magic Stone: a carved rune (a hex ring around a diamond, six dots),
+ * The top of a Magic Stone: a carved rune (a hex ring around a centre mark, six dots),
  * light on a mid-grey face. The owner's colour tints it; the light lines glow most.
+ * The centre mark also shows the owner without colour: a diamond while neutral, Green's
+ * square or Red's pointed shield (the shapes of the Sides' Class badges).
  */
-const runeTex = (() => {
+function makeRuneTex(owner: SideId | null) {
   const n = 32;
   const cv = document.createElement('canvas');
   cv.width = cv.height = n;
   const ctx = cv.getContext('2d')!;
   const c = (n - 1) / 2;
+  // how far a point is outside the centre mark (<= 0 inside), in pixels
+  const mark = (dx: number, dy: number, sx: number) => {
+    if (owner === 0) return Math.max(dx, dy) - 3.6;
+    if (owner === 1) return sx < 1 ? Math.max(dy - 3.8, -sx - 3.8) : dy - 3.8 * (1 - (sx - 1) / 4);
+    return dx + dy - 4.6;
+  };
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
       const dx = Math.abs(x - c);
       const dy = Math.abs(y - c);
       const ring = Math.max(dx, dx * 0.5 + dy * 0.866); // hexagonal distance
-      const diamond = dx + dy;
+      const m = mark(dx, dy, x - c); // the texture lies turned on the top: +x is the screen's down
       const ang = Math.atan2(y - c, x - c);
       const dot = Math.hypot(x - c, y - c);
       const nearDot = Math.abs(dot - 7) < 1.3 && Math.abs(((ang / (Math.PI / 3) + 6.5) % 1) - 0.5) < 0.12;
       let col = (x * 7 + y * 13) % 11 === 0 ? '#9c9c9c' : '#a8a8a8';
-      if ((ring >= 12 && ring < 13.2) || (diamond > 4.6 && diamond <= 6)) col = '#5c5c5c';
-      if ((ring >= 10.6 && ring < 12) || diamond <= 4.6 || nearDot) col = '#ffffff';
+      if ((ring >= 12 && ring < 13.2) || (m > 0 && m <= 1.4)) col = '#5c5c5c';
+      if ((ring >= 10.6 && ring < 12) || m <= 0 || nearDot) col = '#ffffff';
       ctx.fillStyle = col;
       ctx.fillRect(x, y, 1, 1);
     }
@@ -190,7 +198,8 @@ const runeTex = (() => {
   t.minFilter = THREE.NearestFilter;
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
-})();
+}
+const RUNE_TEX = { neutral: makeRuneTex(null), 0: makeRuneTex(0), 1: makeRuneTex(1) } as const;
 
 const lightTex = (() => {
   const n = 64;
@@ -224,7 +233,7 @@ export function StoneColumn({ hex: h, height, owner }: { hex: Hex; height: numbe
   // sides plain, top carved with the rune
   const mats = useMemo(() => {
     const side = new THREE.MeshLambertMaterial({ flatShading: true });
-    const top = new THREE.MeshLambertMaterial({ map: runeTex, emissiveMap: runeTex, flatShading: true });
+    const top = new THREE.MeshLambertMaterial({ map: RUNE_TEX.neutral, emissiveMap: RUNE_TEX.neutral, flatShading: true });
     return [side, top, side];
   }, []);
   useEffect(() => () => mats.forEach((m) => m.dispose()), [mats]);
@@ -284,6 +293,11 @@ export function StoneColumn({ hex: h, height, owner }: { hex: Hex; height: numbe
       }
     }
     const c = shown === null ? STONE_NEUTRAL : SIDE_COLORS[shown];
+    const rune = shown === null ? RUNE_TEX.neutral : RUNE_TEX[shown];
+    if (mats[1].map !== rune) {
+      mats[1].map = mats[1].emissiveMap = rune;
+      mats[1].needsUpdate = true;
+    }
     for (const m of mats) {
       m.color.set(c);
       if (flicker > 0) m.color.lerp(new THREE.Color('#ffffff'), 0.6 * flicker);

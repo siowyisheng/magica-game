@@ -370,6 +370,14 @@ export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; o
               const full = have >= summonLimit(match, side, k.id);
               const poor = mana < k.cost;
               const pickable = !!onPick && (canPick?.(k.id) ?? true);
+              const enter = () => {
+                useLoadoutHover.setState({ kind: { id: k.id, side, signature: sig } });
+                if (onPick) useGame.getState().setHoverSummon(k.id);
+              };
+              const leave = () => {
+                useLoadoutHover.setState({ kind: null });
+                if (onPick) useGame.getState().setHoverSummon(null);
+              };
               return (
                 <div
                   key={k.id}
@@ -377,15 +385,18 @@ export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; o
                   aria-disabled={onPick ? !pickable : undefined}
                   className={`summon-tile ${full || poor ? 'disabled' : ''} ${full ? 'full' : ''} ${poor ? 'poor' : ''} ${pickable ? 'pickable' : ''} ${picked === k.id ? 'picked' : ''}`}
                   style={{ background: `${ELEMENT_COLORS[e]}2e`, borderColor: `${ELEMENT_COLORS[e]}66` }}
+                  tabIndex={onPick ? 0 : undefined}
+                  aria-label={onPick ? `${k.name}, ${k.cost} Mana` : undefined}
                   onClick={pickable ? () => onPick!(k.id) : undefined}
-                  onMouseEnter={() => {
-                    useLoadoutHover.setState({ kind: { id: k.id, side, signature: sig } });
-                    if (onPick) useGame.getState().setHoverSummon(k.id);
+                  onKeyDown={(ev) => {
+                    if (ev.key !== 'Enter' || !pickable) return;
+                    ev.preventDefault();
+                    onPick!(k.id);
                   }}
-                  onMouseLeave={() => {
-                    useLoadoutHover.setState({ kind: null });
-                    if (onPick) useGame.getState().setHoverSummon(null);
-                  }}
+                  onFocus={enter}
+                  onBlur={leave}
+                  onMouseEnter={enter}
+                  onMouseLeave={leave}
                 >
                   <img src={unitIconUrl(k.id, side)} alt="" />
                   <span className="grade">
