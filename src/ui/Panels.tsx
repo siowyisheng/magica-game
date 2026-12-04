@@ -192,6 +192,7 @@ function FloatPanel({
             onDoubleClick={(e) => e.stopPropagation()}
             onClick={toggle}
             title={collapsed ? 'Expand' : 'Collapse'}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`}
             aria-expanded={!collapsed}
           >
             {collapsed ? '▸' : '▾'}

@@ -263,7 +263,16 @@ function SideHud({ side }: { side: SideId }) {
         <div
           className={`hud-face ${own ? 'own' : loadoutOpen ? 'open' : ''}`}
           title={own ? undefined : "Show or hide this Master's Loadout"}
+          role={own ? undefined : 'button'}
+          tabIndex={own ? undefined : 0}
+          aria-label={own ? undefined : `${shownName}'s Loadout`}
+          aria-expanded={own ? undefined : loadoutOpen}
           onClick={() => !own && setLoadoutOpen((o) => !o)}
+          onKeyDown={(e) => {
+            if (own || e.key !== 'Enter') return;
+            e.preventDefault();
+            setLoadoutOpen((o) => !o);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             if (!own) setLoadoutOpen((o) => !o);
