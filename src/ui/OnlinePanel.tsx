@@ -12,6 +12,7 @@ import { ABANDON_MS, clockFace, describeTime, formatSeconds, PAUSES_PER_PLAYER, 
 import { canClaimAbandon, claimAbandon, leaveOnline, lockPick, readyUp, resign, useOnline } from '../online/session';
 import { HideOmittedToggle, LoadoutStrip, useHideOmitted } from './LoadoutView';
 import { MasterInfo } from './MatchSetup';
+import { confirmAsk } from './Confirm';
 
 const SIDE_NAME = ['Green', 'Red'];
 
@@ -206,8 +207,8 @@ function Clocks() {
         <div className="btn-row">
           <button
             className="danger"
-            onClick={() => {
-              if (window.confirm('Resign this match?')) resign();
+            onClick={async () => {
+              if (await confirmAsk('Resign this match?', 'Resign', true)) resign();
             }}
           >
             Resign

@@ -24,6 +24,7 @@ The checklist the game's screens are reviewed against. Sources at the end.
 ## Feedback and state
 - Every interactive element has visible **hover**, **focus** (keyboard: a gold ring) and **disabled** states; active/selected states differ from hover.
 - Every control works from the keyboard: Tab reaches it in reading order, Enter uses it (Space stays END TURN everywhere), and it has a name a screen reader can say (not just a glyph like ▾).
+- Questions use the game's own confirm dialog, never the browser's `confirm()` (it freezes the page, Online clocks included). A destructive answer is red and is never the one Enter picks.
 - A state that blocks input (Pause, the other Side's turn) shows on the controls it blocks, not only in a banner.
 
 ## Sources

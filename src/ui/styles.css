@@ -812,3 +812,10 @@ label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 2
 .tl-entry.side0 .cls { background: #3fbf4f; border-radius: 3px; box-shadow: 0 0 0 1px #10121a; }
 .tl-entry.side1 .cls { background: #d23a3a; padding-bottom: 6px; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); }
 .history-row > .muted.small { justify-self: end; }
+/* the yes/no question (Confirm.tsx), above every other dialog */
+.confirm-back { z-index: 300; }
+.confirm { width: min(380px, 92vw); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 14px; }
+.confirm-msg { font-size: 14px; line-height: 1.4; }
+.confirm button { min-width: 84px; min-height: 30px; }
+.confirm button.danger { background: #4a1c24; border-color: #c8564a; color: #ffd0c8; font-weight: bold; }
+.confirm button.danger:hover:not(:disabled) { background: #6a2430; border-color: #ff7a6a; }

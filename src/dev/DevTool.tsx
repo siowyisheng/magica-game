@@ -41,6 +41,7 @@ import {
 import { upkeepSetting, useGame } from '../store';
 import { STAT_NAME } from '../ui/Stats';
 import { ELEMENT_TEXT_COLORS, unitIconUrl } from '../render/sprites';
+import { confirmAsk } from '../ui/Confirm';
 import {
   CAN_WRITE_REPO,
   allAbilities,
@@ -221,8 +222,8 @@ export function DevTool() {
             />
           </div>
           <button
-            onClick={() => {
-              if (!window.confirm('Reset every unit to its shipped values? Your local edits will be lost.')) return;
+            onClick={async () => {
+              if (!(await confirmAsk('Reset every unit to its shipped values? Your local edits will be lost.', 'Reset all', true))) return;
               resetAll();
               bump();
               flash('All local edits reset');
@@ -235,7 +236,7 @@ export function DevTool() {
               <button
                 className="play"
                 onClick={async () => {
-                  if (!window.confirm('Write the current balance into src/rules/data/overrides.json?')) return;
+                  if (!(await confirmAsk('Write the current balance into src/rules/data/overrides.json?', 'Write'))) return;
                   try {
                     await writeRepoBalance();
                     bump();

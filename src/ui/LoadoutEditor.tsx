@@ -8,6 +8,7 @@ import { useGame } from '../store';
 import { deleteLoadout, exportLoadoutsJson, importLoadoutsJson, isPlayable, listLoadouts, nameProblems, saveLoadout, saveProblems, type StoredLoadout } from '../loadouts/library';
 import { LoadoutStrip, SignatureStar } from './LoadoutView';
 import { FamiliarDetail } from './FamiliarCard';
+import { confirmAsk } from './Confirm';
 
 interface Draft {
   id: string | null;
@@ -32,7 +33,7 @@ export function LoadoutEditor() {
     setMessage(m);
     setTimeout(() => setMessage((cur) => (cur === m ? null : cur)), 3000);
   };
-  const confirmDiscard = () => !dirty || window.confirm('Discard unsaved changes?');
+  const confirmDiscard = async () => !dirty || (await confirmAsk('Discard unsaved changes?', 'Discard', true));
   const change = (f: (d: Draft) => Draft) => {
     setDraft((d) => f({ ...d, familiars: [...d.familiars] }));
     setDirty(true);
@@ -67,8 +68,8 @@ export function LoadoutEditor() {
       <div className="editor-body">
         <div className="window dev-list">
           <button
-            onClick={() => {
-              if (!confirmDiscard()) return;
+            onClick={async () => {
+              if (!(await confirmDiscard())) return;
               setDraft(blank());
               setDirty(true);
             }}
@@ -78,7 +79,7 @@ export function LoadoutEditor() {
           <div className="title">Mine</div>
           {list.length === 0 && <div className="muted small">None yet. Start a new one.</div>}
           {list.map((l) => (
-            <LoadoutItem key={l.id} l={l} on={l.id === draft.id} pick={() => confirmDiscard() && (setDraft(fromStored(l)), setDirty(false))} />
+            <LoadoutItem key={l.id} l={l} on={l.id === draft.id} pick={async () => (await confirmDiscard()) && (setDraft(fromStored(l)), setDirty(false))} />
           ))}
         </div>
 
@@ -150,8 +151,8 @@ export function LoadoutEditor() {
           <button
             className="danger"
             disabled={!draft.id}
-            onClick={() => {
-              if (!draft.id || !window.confirm(`Delete “${draft.name}”?`)) return;
+            onClick={async () => {
+              if (!draft.id || !(await confirmAsk(`Delete “${draft.name}”?`, 'Delete', true))) return;
               deleteLoadout(draft.id);
               const l = listLoadouts();
               setList(l);

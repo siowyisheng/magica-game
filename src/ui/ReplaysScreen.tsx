@@ -16,6 +16,7 @@ import {
   type ReplayMeta,
 } from '../replay/replay';
 import { unitIconUrl } from '../render/sprites';
+import { confirmAsk } from './Confirm';
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const result = (w: ReplayMeta['winner']) => (w === null ? 'unfinished' : w === 'draw' ? 'draw' : `${w === 0 ? 'Green' : 'Red'} won`);
@@ -111,8 +112,8 @@ export function ReplaysScreen() {
         <button onClick={() => download(m.id)}>Export</button>
         <button
           className="danger"
-          onClick={() => {
-            if (!window.confirm(`Delete “${replayTitle(m)}”?`)) return;
+          onClick={async () => {
+            if (!(await confirmAsk(`Delete “${replayTitle(m)}”?`, 'Delete', true))) return;
             deleteReplay(m.id);
             refresh();
           }}
