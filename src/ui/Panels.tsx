@@ -236,13 +236,13 @@ export function SummonPanel() {
   const pickSummon = useGame((s) => s.pickSummon);
   useGame((s) => s.replay);
   const planning = useOnline((s) => s.stage === 'planning');
+  const paused = useGame((s) => s.paused);
   const side = viewerSide();
   if (side === null || planning) return null;
   const u = activeUnit(match);
   const myMaster = !!u && u.side === side && kindOf(u).isMaster && phase.kind !== 'idle';
   const options = myMaster ? summonOptions(match) : [];
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
-  const paused = useGame((s) => s.paused);
   const active = myMaster && ok.size > 0 && !paused;
   return (
     <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.22, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
