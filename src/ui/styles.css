@@ -331,7 +331,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .loadout-count { display: flex; gap: 12px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
 .dev-form > .dev-field input { width: 220px; }
 .loadout-count .spacer { flex: 1; }
-.loadout-work { display: flex; gap: 16px; align-items: flex-start; }
+.loadout-work { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
 .loadout-card { width: 280px; flex: none; }
 .loadouts-modal { width: fit-content; max-width: 96vw; }
 .btn-row .spacer { flex: 1; }
