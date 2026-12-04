@@ -104,12 +104,17 @@ function FloatPanel({
     const W = board.clientWidth;
     const H = board.clientHeight;
     if (!w0 || !height) return; // not measured yet
-    const y = start.y * H;
-    // a right-hand panel starts small enough to clear the menu below it
-    const menu = start.right ? board.querySelector('.bottom-menu')?.getBoundingClientRect().height ?? 0 : 0;
-    const room = H - y - (menu ? menu + 24 : 8);
-    const scale = Math.max(MIN_SCALE, Math.min(1, room / height));
-    const x = start.right ? W - w0 * scale - start.x * W : start.x * W;
+    // below the Pause button when it shares the corner
+    const top = board.getBoundingClientRect().top;
+    const pause = start.right ? document.querySelector('.pause-btn')?.getBoundingClientRect() : undefined;
+    const y = Math.max(start.y * H, pause ? pause.bottom - top + 10 : 0);
+    // a right-hand panel starts above the menu below it; if that would shrink it a lot,
+    // beside the menu instead, at a readable size
+    const menu = start.right ? document.querySelector('.bottom-menu')?.getBoundingClientRect() : undefined;
+    const above = Math.min(1, (H - y - (menu ? menu.height + 12 : 8)) / height);
+    const beside = menu && above < 0.75;
+    const scale = Math.max(MIN_SCALE, beside ? Math.min(1, (H - y - 8) / height) : above);
+    const x = start.right ? W - w0 * scale - start.x * W - (beside ? menu.width + 8 : 0) : start.x * W;
     setPlace({ x, y, scale });
   }, [place, start.right, start.x, start.y, w0, height]);
   // the content's natural height, for the scaled box
