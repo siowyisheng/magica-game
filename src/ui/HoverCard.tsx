@@ -109,13 +109,13 @@ export function UnitCard({ unitId }: { unitId: number }) {
           <img src={unitIconUrl(u.kind, u.side)} alt="" />
         </span>
         <div>
-          <div className={`hp-bar big ${maxHpOf(u) > 10 ? 'master' : ''}`}>
+          <div className={`hp-bar big ${maxHpOf(u) > 10 ? 'master' : ''}`} title={`HP ${u.hp} / ${maxHpOf(u)}`} role="img" aria-label={`HP ${u.hp} of ${maxHpOf(u)}`}>
             {Array.from({ length: maxHpOf(u) }, (_, i) => (
               <span key={i} className={i < u.hp ? (u.side === 0 ? 'on green' : 'on red') : ''} />
             ))}
           </div>
           <div className="muted small">
-            AV {u.av} · {k.moveTypes.join(' + ')}
+            <span title="Action Value: Game Clock minutes until it acts">AV {u.av}</span> · {k.moveTypes.join(' + ')}
             {u.stranded ? ' · STRANDED' : ''}
           </div>
         </div>
