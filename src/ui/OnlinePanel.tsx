@@ -150,7 +150,7 @@ function Planning() {
       <div className="title">
         Planning · {formatSeconds((planningEndsAt ?? now) - now)}
         <span className="spacer" />
-        <button disabled={ready[side]} onClick={readyUp}>
+        <button className="primary" disabled={ready[side]} onClick={readyUp}>
           {ready[side] ? 'Ready ✓' : 'Ready'}
         </button>
       </div>
@@ -195,7 +195,7 @@ function Clocks() {
             <span className={`bank ${face.bank <= 10_000 ? 'low' : ''}`} title="Time Bank">
               +{formatSeconds(face.bank)}
             </span>
-            <span className="muted small" title="Pauses left">
+            <span className="muted small" title="Pauses left" aria-label={`${PAUSES_PER_PLAYER - pausesUsed[s]} Pauses left`}>
               <TransportIcon name="pause" size={9} /> {PAUSES_PER_PLAYER - pausesUsed[s]}
             </span>
           </div>
@@ -205,6 +205,7 @@ function Clocks() {
       {stage === 'playing' && !result && (
         <div className="btn-row">
           <button
+            className="danger"
             onClick={() => {
               if (window.confirm('Resign this match?')) resign();
             }}
