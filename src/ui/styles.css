@@ -338,7 +338,8 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .pause-btn.on { background: var(--win-edge); border-color: var(--win-edge-hi); color: #fff; }
 .paused-banner {
   position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); z-index: 45; pointer-events: none;
-  background: #0d1020dd; border: 2px solid var(--win-edge-hi); padding: 8px 18px; font-size: 18px; letter-spacing: 0.05em;
+  background: #0d1020dd; border: 2px solid var(--win-edge-hi); padding: 8px 28px; box-shadow: 0 6px 24px #000a;
+  font: 900 22px/1 'Trebuchet MS', sans-serif; letter-spacing: 0.3em; text-transform: uppercase; color: #dfe6ff;
 }
 .replay-bar { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); width: min(760px, 94%); z-index: 45; display: flex; flex-direction: column; gap: 4px; }
 .replay-row { display: flex; align-items: center; gap: 6px; }
@@ -781,7 +782,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .feedback .right { text-align: right; }
 .code-entry input::placeholder { font-size: 13px; letter-spacing: 0.08em; text-transform: none; font-weight: normal; vertical-align: middle; }
 /* an open portrait Loadout hangs over the floating panels and the Pause button */
-.hud:has(.portrait-loadout) { z-index: 48; }
+.hud:has(.portrait-loadout) { z-index: 49; }
 .portrait-loadout { box-shadow: inset 0 0 0 1px #0b0d14, 0 6px 18px #000c; }
 .pl-head { display: flex; align-items: center; gap: 8px; padding: 0 0 4px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; color: var(--side); }
 .pl-head span { flex: 1; }

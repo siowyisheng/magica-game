@@ -242,7 +242,8 @@ export function SummonPanel() {
   const myMaster = !!u && u.side === side && kindOf(u).isMaster && phase.kind !== 'idle';
   const options = myMaster ? summonOptions(match) : [];
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
-  const active = myMaster && ok.size > 0;
+  const paused = useGame((s) => s.paused);
+  const active = myMaster && ok.size > 0 && !paused;
   return (
     <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.22, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
       <LoadoutGrid side={side} onPick={active ? pickSummon : undefined} canPick={(id) => ok.has(id)} picked={phase.kind === 'summon' ? phase.summonKind : null} />
@@ -260,6 +261,7 @@ export function EndTurnButton() {
   const anim = useGame((s) => s.anim);
   const busy = useGame((s) => s.busy);
   const endTurn = useGame((s) => s.endTurn);
+  const paused = useGame((s) => s.paused);
   useGame((s) => s.replay);
   useOnline((s) => s.stage);
   const side = viewerSide();
@@ -275,7 +277,7 @@ export function EndTurnButton() {
     );
   return (
     <div className="end-turn-wrap">
-      <button className="end-turn active" disabled={!!anim || busy} onClick={() => endTurn()} title="End this Unit's turn (Space)">
+      <button className="end-turn active" disabled={!!anim || busy || paused} onClick={() => endTurn()} title="End this Unit's turn (Space)">
         END TURN <span className="key">Space</span>
       </button>
     </div>

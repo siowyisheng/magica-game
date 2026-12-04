@@ -33,7 +33,7 @@ export function PausedBanner() {
   const paused = useGame((s) => s.paused);
   const replay = useGame((s) => s.replay);
   if (!paused || replay) return null;
-  return <div className="paused-banner">Paused · P or Resume to continue</div>;
+  return <div className="paused-banner">Paused</div>;
 }
 
 const SPEEDS = [1, 2, 4] as const;
