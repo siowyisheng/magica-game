@@ -125,6 +125,7 @@ function Picking() {
           <span className="spacer" />
           <Leave />
           <button
+            className="primary"
             disabled={mine}
             onClick={() => {
               const l = resolveLoadout(choice);

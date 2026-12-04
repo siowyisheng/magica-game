@@ -52,8 +52,8 @@ export function InfoContent() {
   if (placing && !unit && !obstacle) return <FamiliarDetail kindId={(phase as { summonKind: string }).summonKind} side={placing.side} signature={isSignature(match, placing.side, (phase as { summonKind: string }).summonKind)} compact />;
   if (unit) return <UnitCard unitId={unit.id} />;
   if (obstacle) return <ObstacleCard id={obstacle.id} />;
-  // nothing hovered: the last Unit hovered while it lives, else this player's Master
-  const fallback = match.units.find((u) => u.id === last.current) ?? masterOfViewer(match);
+  // nothing hovered: the last Unit hovered while it lives, else this player's Master (else the one standing)
+  const fallback = match.units.find((u) => u.id === last.current) ?? masterOfViewer(match) ?? match.units.find((u) => kindOf(u).isMaster);
   return fallback ? <UnitCard unitId={fallback.id} /> : null;
 }
 

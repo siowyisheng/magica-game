@@ -270,9 +270,10 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 /* the dialog fits the window: the two Sides scroll, the title and the buttons stay */
 .match-setup { width: min(1040px, 96vw); max-height: 94vh; overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
 .match-setup > .title { font-size: 15px; }
-.match-setup .slider { display: flex; align-items: center; gap: 8px; }
-.match-setup .slider > span { min-width: 56px; color: var(--muted); }
-.match-setup .slider select { flex: 1; max-width: 360px; }
+.match-setup .slider, .online-modal .slider { display: flex; align-items: center; gap: 8px; }
+.match-setup .slider > span, .online-modal .slider > span { min-width: 56px; color: var(--muted); }
+.match-setup .slider select, .online-modal .slider select { flex: 1; max-width: 360px; }
+.online-modal button.primary { min-width: 100px; }
 .setup-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; overflow-y: auto; min-height: 0; padding-right: 4px; }
 .setup-side { display: flex; flex-direction: column; gap: 4px; }
 .setup-side .side-name { font-weight: 900; font-size: 14px; letter-spacing: 0.06em; text-transform: uppercase; }

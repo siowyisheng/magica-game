@@ -215,6 +215,9 @@ export function viewerSide(): SideId | null {
 
 /** Info panel: the info card of the Unit or Obstacle under the pointer (else the last Unit hovered). */
 export function InfoPanel() {
+  // the Planning Phase shows both Masters and Loadouts in its own panel, in this place
+  const planning = useOnline((s) => s.stage === 'planning');
+  if (planning) return null;
   return (
     <FloatPanel id="info" title="Info" width={210} start={{ x: 0.01, y: 0.2 }} className="info-panel">
       <InfoContent />
@@ -232,9 +235,9 @@ export function SummonPanel() {
   const phase = useGame((s) => s.phase);
   const pickSummon = useGame((s) => s.pickSummon);
   useGame((s) => s.replay);
-  useOnline((s) => s.stage);
+  const planning = useOnline((s) => s.stage === 'planning');
   const side = viewerSide();
-  if (side === null) return null;
+  if (side === null || planning) return null;
   const u = activeUnit(match);
   const myMaster = !!u && u.side === side && kindOf(u).isMaster && phase.kind !== 'idle';
   const options = myMaster ? summonOptions(match) : [];

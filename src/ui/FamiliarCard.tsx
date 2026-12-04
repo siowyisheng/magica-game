@@ -1,7 +1,7 @@
 import { abilityDisplayName, alignmentBonus, classOf, CLASS_NAME, gradeOf, kindOf, SIGNATURE_LIMIT, signatureStatOf, type SideId } from '../rules';
 import { GradeBadge, GradeText } from './Grade';
 import { useGame } from '../store';
-import { SIDE_COLORS } from '../render/sprites';
+import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
 import { AnimatedSprite } from './AnimatedSprite';
 import { AlignmentIcon, ClassIcon, ElementIcon } from './icons';
 import { StatGrid, STAT_NAME, abilityText, hiddenStat } from './Stats';
@@ -30,7 +30,7 @@ export function FamiliarDetail({ kindId, side, signature = false, compact = fals
         </div>
         <div className="unit-card">
           <span className="portrait">
-            <AnimatedSprite kind={k.id} side={side} />
+            <img src={unitIconUrl(k.id, side)} alt="" />
           </span>
           <div className="muted small">{k.moveTypes.join(' + ')}</div>
         </div>
