@@ -285,6 +285,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .master-pick.on { background: var(--win-edge); border-color: var(--win-edge-hi); color: #fff; }
 .master-pick .random-mark { width: 40px; height: 50px; display: flex; align-items: center; justify-content: center; font-size: 28px; color: var(--muted); }
 .master-info { min-height: 150px; padding: 6px 8px; background: #0d102066; border: 1px solid #ffffff10; border-radius: 3px; }
+.master-info .stat-row { grid-template-columns: 16px 34px 100px 22px; justify-content: start; }
 .btn-row.end { justify-content: flex-end; }
 .tool.on { background: var(--win-edge); border-color: var(--win-edge-hi); color: #fff; }
 
