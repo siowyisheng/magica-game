@@ -4,6 +4,8 @@ import { Timeline } from './ui/Timeline';
 import { EndTurnButton, InfoPanel, SummonPanel } from './ui/Panels';
 import { BottomMenu } from './ui/BottomMenu';
 import { Hud } from './ui/Hud';
+import { kindOf } from './rules';
+import { SIDE_COLORS } from './render/sprites';
 import { useGame } from './store';
 import { MapEditor } from './editor/MapEditor';
 import { DevTool } from './dev/DevTool';
@@ -23,19 +25,33 @@ function GameOver() {
   const online = useOnline((s) => s.stage !== null);
   // an Online Match shows its result with its clocks
   if (match.winner === null || watching || online) return null;
+  const won = match.winner === 'draw' ? null : match.winner;
+  const masterName = (side: 0 | 1) => {
+    const live = match.units.find((u) => u.side === side && kindOf(u).isMaster);
+    const start = useGame.getState().recording?.initial.units.find((u) => u.side === side && kindOf(u).isMaster);
+    const u = live ?? start;
+    return u ? kindOf(u).name : side === 0 ? 'Green' : 'Red';
+  };
+  const timeUp = match.clock >= match.timeLimit;
   return (
     <div className="game-over" onContextMenu={(e) => e.preventDefault()}>
       <div className="window">
-        <h2>{match.winner === 'draw' ? 'Draw' : `${match.winner === 0 ? 'Green' : 'Red'} wins`}</h2>
-        {match.clock >= match.timeLimit && (
-          <div className="muted">
-            Time Limit reached: Magic Stones {match.stones.filter((s) => s.owner === 0).length}–{match.stones.filter((s) => s.owner === 1).length}
-          </div>
-        )}
-        <button onClick={newMatch}>Rematch</button>
-        {recordingId && <button onClick={() => useGame.getState().openReplay(recordingId)}>Watch Replay</button>}
-        <button onClick={() => useGame.getState().setScreen('replays')}>Replays…</button>
-        <button onClick={() => useGame.getState().setSetupOpen(true)}>New match…</button>
+        <h2 style={won !== null ? { color: SIDE_COLORS[won] } : undefined}>{won === null ? 'Draw' : `${won === 0 ? 'Green' : 'Red'} wins`}</h2>
+        <div className="muted">
+          {timeUp
+            ? `Time Limit reached · Magic Stones ${match.stones.filter((s) => s.owner === 0).length}–${match.stones.filter((s) => s.owner === 1).length}`
+            : won !== null
+              ? `${masterName(won === 0 ? 1 : 0)} has fallen`
+              : ''}
+        </div>
+        <div className="btn-row">
+          <button className="primary" onClick={newMatch}>
+            Rematch
+          </button>
+          <button onClick={() => useGame.getState().setSetupOpen(true)}>New match…</button>
+          {recordingId && <button onClick={() => useGame.getState().openReplay(recordingId)}>Watch Replay</button>}
+          <button onClick={() => useGame.getState().setScreen('replays')}>Replays…</button>
+        </div>
       </div>
     </div>
   );

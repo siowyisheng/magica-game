@@ -57,7 +57,11 @@ export function ReplaysScreen() {
           } catch {
             /* unknown kind */
           }
-          return src ? <img key={side} src={src} alt="" /> : null;
+          return src ? (
+            <span key={side} className="face">
+              <img src={src} alt="" />
+            </span>
+          ) : null;
         })}
       </div>
       <div className="replay-text">
@@ -83,7 +87,7 @@ export function ReplaysScreen() {
           return p ? <div className="bad small">Can't be watched: {p}.</div> : null;
         })()}
         <div className="muted small">
-          {m.mapName} · {m.turns} turns · {result(m.winner)} · {when(m.updatedAt)}
+          {m.name ? `${m.mapName} · ` : ''}{m.turns} turns · {result(m.winner)} · {when(m.updatedAt)}
           {m.id === currentId ? ' · the match in progress' : ''}
         </div>
       </div>
@@ -106,6 +110,7 @@ export function ReplaysScreen() {
         <button onClick={() => setRenaming({ id: m.id, name: m.name ?? '' })} title="Name it (also saves it)">Rename</button>
         <button onClick={() => download(m.id)}>Export</button>
         <button
+          className="danger"
           onClick={() => {
             if (!window.confirm(`Delete “${replayTitle(m)}”?`)) return;
             deleteReplay(m.id);

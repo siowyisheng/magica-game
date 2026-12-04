@@ -5,6 +5,7 @@ import { useRef, useState } from 'react';
 import { PACE_DELAYS, useGame } from '../store';
 import { SIDE_COLORS } from '../render/sprites';
 import { replayTitle, metaOf } from '../replay/replay';
+import { TransportIcon } from './Transport';
 
 /** Pause / Resume for a live match (Space). */
 export function PauseButton() {
@@ -15,7 +16,15 @@ export function PauseButton() {
   if (replay || winner !== null) return null;
   return (
     <button className={`pause-btn ${paused ? 'on' : ''}`} onClick={toggle} title="Pause / Resume (P)">
-      {paused ? '▶ Resume' : '❚❚ Pause'}
+      {paused ? (
+        <>
+          <TransportIcon name="play" /> Resume
+        </>
+      ) : (
+        <>
+          <TransportIcon name="pause" /> Pause
+        </>
+      )}
     </button>
   );
 }
@@ -67,22 +76,34 @@ export function ReplayBar() {
         <button onClick={() => g().exitReplay()}>Exit Replay</button>
       </div>
       <div className="replay-row">
-        <button onClick={() => g().replaySeek(0)} title="Back to the start">⏮</button>
-        <button onClick={() => g().replayJump(-1)} disabled={r.index === 0} title="One turn back (←, or wheel up)">
-          ⏪
+        <button onClick={() => g().replaySeek(0)} title="Back to the start" aria-label="Back to the start">
+          <TransportIcon name="start" />
+        </button>
+        <button onClick={() => g().replayJump(-1)} disabled={r.index === 0} title="One turn back (←, or wheel up)" aria-label="One turn back">
+          <TransportIcon name="back" />
         </button>
         <button className="watch-turn" onClick={() => g().replayStep(1)} disabled={r.index >= r.cursor.playable} title="Watch the next turn (Shift+→)">
-          ▶ Turn
+          <TransportIcon name="play" /> Turn
         </button>
-        <button onClick={() => g().replayJump(1)} disabled={r.index >= r.cursor.playable} title="Jump to the next turn (→, or wheel down)">
-          ⏩
+        <button onClick={() => g().replayJump(1)} disabled={r.index >= r.cursor.playable} title="Jump to the next turn (→, or wheel down)" aria-label="Next turn">
+          <TransportIcon name="forward" />
         </button>
-        <button onClick={() => g().replaySeek(r.cursor.playable)} title="To the end">⏭</button>
+        <button onClick={() => g().replaySeek(r.cursor.playable)} title="To the end" aria-label="To the end">
+          <TransportIcon name="end" />
+        </button>
         <input className="replay-scrub" type="range" min={0} max={total} value={r.index} onChange={(e) => g().replaySeek(Number(e.target.value))} />
       </div>
       <div className="replay-row watch-row">
         <button className={`tool ${r.playing ? 'on' : ''}`} onClick={() => g().replayTogglePlay()} title="Play turns on their own (Space)">
-          {r.playing ? '❚❚ Stop' : 'Watch ▸'}
+          {r.playing ? (
+            <>
+              <TransportIcon name="pause" /> Stop
+            </>
+          ) : (
+            <>
+              <TransportIcon name="play" /> Watch
+            </>
+          )}
         </button>
         <label className="small">
           Pace{' '}

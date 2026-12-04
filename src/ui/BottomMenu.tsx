@@ -9,6 +9,7 @@ import { useAudio } from '../audio';
 import { listMaps } from '../maps/library';
 import { fromMapDef, useEditor } from '../editor/editorStore';
 import { FeedbackDialog } from './Feedback';
+import { TransportIcon } from './Transport';
 
 const DEV_KEY = 'magica.dev';
 
@@ -89,7 +90,7 @@ export function BottomMenu() {
       )}
       <div className="menu-buttons">
         {!online && (
-          <>
+          <div className="menu-group">
             <button className="menu-btn" onClick={() => g().newRandom()} title="You against a Normal AI on a Random Map, the AI's Master and Loadout random">
               New Random
             </button>
@@ -99,36 +100,42 @@ export function BottomMenu() {
             <button className="menu-btn" onClick={() => g().newMatch()} title="The same map, Masters and Loadouts again">
               Rematch
             </button>
-          </>
+          </div>
         )}
-        <button className="menu-btn" onClick={() => g().setScreen('online')} title="Play someone on another computer">
-          Play Online
-        </button>
-        <button className="menu-btn" onClick={() => g().setScreen('loadouts')}>
-          Loadouts
-        </button>
-        <button className="menu-btn" onClick={() => g().setScreen('replays')}>
-          Watch Replay
-        </button>
-        <button className="menu-btn" onClick={() => setFeedback(true)} title="Tell the game's maker about a bug or an idea">
-          Feedback
-        </button>
-        <button className={`menu-btn ${open === 'code' ? 'on' : ''}`} ref={codeBtnRef} onClick={() => setOpen(open === 'code' ? null : 'code')}>
-          Code
-        </button>
+        <div className="menu-group">
+          <button className="menu-btn" onClick={() => g().setScreen('online')} title="Play someone on another computer">
+            Play Online
+          </button>
+          <button className="menu-btn" onClick={() => g().setScreen('loadouts')}>
+            Loadouts
+          </button>
+          <button className="menu-btn" onClick={() => g().setScreen('replays')}>
+            Watch Replay
+          </button>
+        </div>
         {dev && (
-          <>
+          <div className="menu-group">
             <button className="menu-btn" onClick={openEditor}>
               Map Editor
             </button>
             <button className="menu-btn" onClick={() => g().setScreen('dev')}>
               Dev Tools
             </button>
-          </>
+          </div>
         )}
-        <button className={`menu-btn gear ${open === 'settings' ? 'on' : ''}`} ref={gearRef} onClick={() => setOpen(open === 'settings' ? null : 'settings')} title="Settings" aria-label="Settings">
-          ⚙
-        </button>
+        <div className="menu-group">
+          <button className="menu-btn" onClick={() => setFeedback(true)} title="Tell the game's maker about a bug or an idea">
+            Feedback
+          </button>
+          <div className="menu-row">
+            <button className={`menu-btn ${open === 'code' ? 'on' : ''}`} ref={codeBtnRef} onClick={() => setOpen(open === 'code' ? null : 'code')} title="Enter a code">
+              Code
+            </button>
+            <button className={`menu-btn gear ${open === 'settings' ? 'on' : ''}`} ref={gearRef} onClick={() => setOpen(open === 'settings' ? null : 'settings')} title="Settings" aria-label="Settings">
+              ⚙
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -258,8 +265,8 @@ function SoundOptions() {
         <span className="muted small track-name" title="Now playing">
           {track && !muted && music > 0 ? `♪ ${track}` : ''}
         </span>
-        <button className="small-btn" onClick={skipTrack} disabled={!track || muted || music === 0} title="Next track">
-          ⏭
+        <button className="small-btn" onClick={skipTrack} disabled={!track || muted || music === 0} title="Next track" aria-label="Next track">
+          <TransportIcon name="next" size={10} />
         </button>
       </div>
     </div>

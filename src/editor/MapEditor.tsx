@@ -257,7 +257,7 @@ export function MapEditor() {
             />
           </div>
           <button
-            className="play"
+            className="primary"
             disabled={!valid}
             onClick={() => {
               startMatch(map, draft.id && !dirty ? draft.id : undefined);
@@ -267,11 +267,12 @@ export function MapEditor() {
             Play this map
           </button>
 
-          <div className="title">Problems</div>
-          {valid ? <div className="good small">Ready to play.</div> : problems.map((p) => <div key={p} className="bad small">• {p}</div>)}
+          <div className="title">{valid ? 'Status' : 'Problems'}</div>
+          {valid ? <div className="good small">✓ Ready to play</div> : problems.map((p) => <div key={p} className="bad small">• {p}</div>)}
 
           <div className="title">Open</div>
           <div className="map-list">
+            {library.length === 0 && <div className="muted small">No saved maps yet.</div>}
             {library.map((m) => (
               <button
                 key={m.id}

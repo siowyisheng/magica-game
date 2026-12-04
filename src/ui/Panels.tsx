@@ -102,10 +102,16 @@ function FloatPanel({
     const board = outer.current?.parentElement;
     if (!board || !place || !Number.isNaN(place.x)) return;
     const W = board.clientWidth;
-    if (!w0) return; // not measured yet
-    const x = start.right ? W - w0 - start.x * W : start.x * W;
-    setPlace({ x, y: start.y * board.clientHeight, scale: 1 });
-  }, [place, start.right, start.x, start.y, w0]);
+    const H = board.clientHeight;
+    if (!w0 || !height) return; // not measured yet
+    const y = start.y * H;
+    // a right-hand panel starts small enough to clear the menu below it
+    const menu = start.right ? board.querySelector('.bottom-menu')?.getBoundingClientRect().height ?? 0 : 0;
+    const room = H - y - (menu ? menu + 24 : 8);
+    const scale = Math.max(MIN_SCALE, Math.min(1, room / height));
+    const x = start.right ? W - w0 * scale - start.x * W : start.x * W;
+    setPlace({ x, y, scale });
+  }, [place, start.right, start.x, start.y, w0, height]);
   // the content's natural height, for the scaled box
   useEffect(() => {
     const el = inner.current;
@@ -235,7 +241,7 @@ export function SummonPanel() {
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
   const active = myMaster && ok.size > 0;
   return (
-    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.18, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
+    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.22, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
       <LoadoutGrid side={side} onPick={active ? pickSummon : undefined} canPick={(id) => ok.has(id)} picked={phase.kind === 'summon' ? phase.summonKind : null} />
     </FloatPanel>
   );

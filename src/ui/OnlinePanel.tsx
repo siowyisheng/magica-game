@@ -2,6 +2,7 @@
 // player, the hidden picks, the Planning Phase, both clocks, Pauses left, Resign,
 // a dropped connection, and the result with its report.
 
+import { TransportIcon } from './Transport';
 import { useEffect, useState } from 'react';
 import { MASTERS, type SideId } from '../rules';
 import { isPlayable, listLoadouts } from '../loadouts/library';
@@ -194,7 +195,7 @@ function Clocks() {
               +{formatSeconds(face.bank)}
             </span>
             <span className="muted small" title="Pauses left">
-              ⏸{PAUSES_PER_PLAYER - pausesUsed[s]}
+              <TransportIcon name="pause" size={9} /> {PAUSES_PER_PLAYER - pausesUsed[s]}
             </span>
           </div>
         );
