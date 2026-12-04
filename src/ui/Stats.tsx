@@ -22,7 +22,7 @@ const ORDER: { key: StatKey; icon?: 'atk' | 'def' | 'mp' | 'mdf' | 'spd' | 'mov'
 export const STAT_COLOR: Record<StatKey, string> = {
   atk: '#ff5a2e',
   def: '#c98b62',
-  mp: '#b066ff',
+  mp: '#bc7dff',
   mdf: '#a39be0',
   spd: '#3fe0b0',
   mov: '#3fbf80',
