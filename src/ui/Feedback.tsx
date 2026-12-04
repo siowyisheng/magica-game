@@ -90,7 +90,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
               <button onClick={onClose} disabled={busy}>
                 Cancel
               </button>
-              <button className="play" onClick={send} disabled={busy || !message.trim()}>
+              <button className="primary" onClick={send} disabled={busy || !message.trim()}>
                 {busy ? 'Sending…' : 'Send'}
               </button>
             </div>
