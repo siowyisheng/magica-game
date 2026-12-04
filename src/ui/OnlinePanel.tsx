@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { MASTERS, type SideId } from '../rules';
 import { isPlayable, listLoadouts } from '../loadouts/library';
 import { resolveLoadout, useGame } from '../store';
-import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { ABANDON_MS, clockFace, describeTime, formatSeconds, PAUSES_PER_PLAYER, PAUSE_MAX_MS } from '../online/clock';
 import { canClaimAbandon, claimAbandon, leaveOnline, lockPick, readyUp, resign, useOnline } from '../online/session';
 import { HideOmittedToggle, LoadoutStrip, useHideOmitted } from './LoadoutView';
@@ -95,7 +95,7 @@ function Picking() {
     <div className="modal-back">
       <div className="window online-modal picking">
         <div className="title">
-          You play <span style={{ color: SIDE_COLORS[side] }}>{SIDE_NAME[side]}</span>
+          You play <span style={{ color: SIDE_TEXT_COLORS[side] }}>{SIDE_NAME[side]}</span>
           {side === 0 ? ' (you move first)' : ''} against {opponent?.name} · {map?.name} · {describeTime(time)}
         </div>
         <div className="muted small">Pick your Master and Loadout. The other player sees them only once both are locked in.</div>
@@ -157,7 +157,7 @@ function Planning() {
       <div className="planning-sides">
         {([0, 1] as SideId[]).map((s) => (
           <div key={s}>
-            <div className="side-name" style={{ color: SIDE_COLORS[s] }}>
+            <div className="side-name" style={{ color: SIDE_TEXT_COLORS[s] }}>
               {SIDE_NAME[s]} · {s === side ? (me?.name ?? 'You') : opponent?.name} {ready[s] ? '✓' : ''}
             </div>
             {picks[s] && (
@@ -188,7 +188,7 @@ function Clocks() {
         const face = mover === s ? clockFace(banks[s], elapsed, time) : { timer: null, bank: banks[s], out: banks[s] === 0 };
         return (
           <div key={s} className={`clock ${mover === s ? 'on' : ''}`}>
-            <span className="who" style={{ color: SIDE_COLORS[s] }}>
+            <span className="who" style={{ color: SIDE_TEXT_COLORS[s] }}>
               {name(s)}
             </span>
             {face.timer !== null && <span className={`timer ${face.timer <= 3000 ? 'low' : ''}`}>{formatSeconds(face.timer)}</span>}

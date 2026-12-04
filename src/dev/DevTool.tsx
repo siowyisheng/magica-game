@@ -40,7 +40,7 @@ import {
 } from '../rules';
 import { upkeepSetting, useGame } from '../store';
 import { STAT_NAME } from '../ui/Stats';
-import { ELEMENT_COLORS, unitIconUrl } from '../render/sprites';
+import { ELEMENT_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import {
   CAN_WRITE_REPO,
   allAbilities,
@@ -99,7 +99,7 @@ export function DevTool() {
 
   const groups: { label: string; color?: string; kinds: UnitKind[] }[] = [
     { label: 'Masters', kinds: MASTERS },
-    ...ELEMENTS.map((e) => ({ label: e[0].toUpperCase() + e.slice(1), color: ELEMENT_COLORS[e], kinds: FAMILIARS.filter((k) => k.element === e && true) })),
+    ...ELEMENTS.map((e) => ({ label: e[0].toUpperCase() + e.slice(1), color: ELEMENT_TEXT_COLORS[e], kinds: FAMILIARS.filter((k) => k.element === e && true) })),
   ];
 
   return (

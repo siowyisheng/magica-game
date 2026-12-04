@@ -4,7 +4,7 @@
   --win-edge: #4c5a86;
   --win-edge-hi: #8ea0d6;
   --text: #e7e9f3;
-  --muted: #8c93ad;
+  --muted: #a3aac4;
   --green: #3fbf4f;
   --red: #d23a3a;
   font-family: 'Trebuchet MS', 'Segoe UI', sans-serif;
@@ -297,7 +297,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .dev-item .dev-name { flex: 1; }
 .tag { font-size: 10px; padding: 0 4px; border-radius: 3px; }
 .tag.edited { background: #4a6ad8; color: #fff; }
-.tag.repo { background: #3a8a5a; color: #fff; }
+.tag.repo { background: #2c6e47; color: #fff; }
 .tag.warn { background: #a04a3a; color: #fff; }
 .dev-form { flex: 1; overflow-y: auto; min-width: 0; }
 .dev-head { display: flex; align-items: center; gap: 8px; }
@@ -308,7 +308,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .dev-field span:first-child { color: var(--muted); min-width: 44px; }
 .dev-field input[type='number'] { width: 54px; }
 .dev-stat { display: inline-flex; align-items: center; gap: 2px; }
-.dev-zero { padding: 0 5px; min-width: 0; font-size: 11px; }
+.dev-zero { padding: 0 5px; min-width: 24px; min-height: 24px; font-size: 11px; text-align: center; }
 .dev-field.changed input { border-color: #6a8af8; background: #24345c; color: #fff; }
 .dev-check { display: inline-flex; align-items: center; gap: 4px; }
 
@@ -324,7 +324,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .loadout-strip.big .loadout-tile img { width: 44px; height: 55px; }
 .loadout-strip.big .loadout-tile .nm { font-size: 11px; }
 .loadout-strip.big .loadout-tile .cost { position: absolute; top: 1px; right: 3px; font-size: 10px; color: var(--muted); }
-.loadout-strip.big .loadout-tile.out .nm { color: #666b80; }
+.loadout-strip.big .loadout-tile.out .nm { color: #9aa0b4; }
 .loadout-strip.big .loadout-tile.in { border-color: #ffffff44; }
 .loadout-count { display: flex; gap: 12px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
 .dev-form > .dev-field input { width: 220px; }
@@ -526,7 +526,7 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .hud-side.s0 .hud-num { right: 10px; }
 .hud-side.s1 .hud-num { left: 10px; }
 .hud-names { font-size: 15px; color: #dfe4f5; text-shadow: 0 1px 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hud-names b { color: var(--side); }
+.hud-names b { color: var(--side-text); }
 .hud-side.s0 .hud-names { text-align: left; }
 .hud-side.s1 .hud-names { text-align: right; }
 .hud-clock {
@@ -784,9 +784,27 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 /* an open portrait Loadout hangs over the floating panels and the Pause button */
 .hud:has(.portrait-loadout) { z-index: 49; }
 .portrait-loadout { box-shadow: inset 0 0 0 1px #0b0d14, 0 6px 18px #000c; }
-.pl-head { display: flex; align-items: center; gap: 8px; padding: 0 0 4px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; color: var(--side); }
+.pl-head { display: flex; align-items: center; gap: 8px; padding: 0 0 4px; font-weight: bold; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; color: var(--side-text); }
 .pl-head span { flex: 1; }
 .pl-close { background: none; border: none; padding: 0 4px; color: var(--muted); font-size: 12px; }
 .pl-close:hover:not(:disabled) { background: none; color: #fff; }
 .transport-icon { vertical-align: -1px; }
 .replay-row button { text-align: center; }
+
+/* ---- targets: at least 24×24 px (WCAG 2.2 SC 2.5.8); see docs/ui-principles.md ---- */
+input:not([type]), input[type='text'], input[type='email'], input[type='number'], input[type='search'], select { min-height: 26px; }
+input[type='range'] { height: 24px; margin: 0; }
+label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 2px; min-height: 24px; }
+.small-btn { min-width: 26px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+.float-toggle { width: 26px; height: 24px; margin: -3px -8px -3px 0; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+.float-toggle:hover:not(:disabled) { background: #ffffff18; }
+.pl-close { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; margin: -4px -4px -4px 0; }
+.dev-item { min-height: 24px; }
+.editor-tools .def-row .small-btn { min-width: 28px; }
+.master-pick .random-mark { color: #c8d0ea; }
+.editor-tools .tool.on .key { color: #e7ebff; }
+/* the Timeline's Class badge in the Side's shape (as on the board): Green a rounded
+   square, Red a shield with a pointed foot, so the Sides differ without colour */
+.tl-entry .cls { padding: 2px; line-height: 0; }
+.tl-entry.side0 .cls { background: #3fbf4f; border-radius: 3px; box-shadow: 0 0 0 1px #10121a; }
+.tl-entry.side1 .cls { background: #d23a3a; padding-bottom: 6px; clip-path: polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%); }

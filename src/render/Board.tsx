@@ -750,24 +750,34 @@ function gradeTexture(grade: number, element: Element | null): THREE.Texture {
 }
 
 const badgeCache = new Map<string, THREE.Texture>();
+/** The Class badge's height in pixels (13 wide): Red's has a pointed foot. */
+const BADGE_H: Record<SideId, number> = { 0: 13, 1: 17 };
 /** A Class icon on a small badge in the Side's colour (11×11 pixels, drawn crisp). */
 function classBadgeTexture(name: IconName, side: SideId, fill: string): THREE.Texture {
   const key = `${name}|${side}|${fill}`;
   let t = badgeCache.get(key);
   if (t) return t;
+  // Green's badge is a rounded square, Red's a shield with a pointed foot: the shape
+  // tells the Sides apart where their colours don't (red-green colour blindness)
   const n = 13;
+  const h = BADGE_H[side];
   const cv = document.createElement('canvas');
-  cv.width = cv.height = n;
+  cv.width = n;
+  cv.height = h;
   const ctx = cv.getContext('2d')!;
-  // a rounded square: dark rim, a 1-pixel ring in the Side colour, the Class colour inside
-  const square = (inset: number, color: string) => {
-    ctx.fillStyle = color;
-    ctx.fillRect(inset + 1, inset, n - 2 * inset - 2, n - 2 * inset);
-    ctx.fillRect(inset, inset + 1, n - 2 * inset, n - 2 * inset - 2);
+  const inside = (x: number, y: number, i: number) => {
+    if (x < i || x > n - 1 - i || y < i) return false;
+    if (y === i && (x === i || x === n - 1 - i)) return false; // rounded top corners
+    if (side === 0) return y <= h - 1 - i && !(y === h - 1 - i && (x === i || x === n - 1 - i));
+    return y <= 10 || Math.abs(x - 6) <= 6 - i - (y - 10);
   };
-  square(0, '#10121a');
-  square(1, SIDE_COLORS[side]);
-  square(2, fill);
+  const layer = (i: number, color: string) => {
+    ctx.fillStyle = color;
+    for (let y = 0; y < h; y++) for (let x = 0; x < n; x++) if (inside(x, y, i)) ctx.fillRect(x, y, 1, 1);
+  };
+  layer(0, '#10121a');
+  layer(1, SIDE_COLORS[side]);
+  layer(2, fill);
   // the icon's shape, drawn dark on the Class colour
   const { grid, palette } = iconPixels(name);
   grid.forEach((row, y) => {
@@ -1228,7 +1238,7 @@ function UnitView({
       </sprite>
       {!ghost && (
         // the Unit's Class (a Master's gold star), always shown by its feet
-        <sprite scale={[0.34, 0.34, 1]} position={[0.36, 0.2, 0.2]} renderOrder={11} raycast={() => null}>
+        <sprite scale={[0.34, (0.34 * BADGE_H[unit.side]) / 13, 1]} position={[0.36, 0.2 - (0.34 * (BADGE_H[unit.side] - 13)) / 26, 0.2]} renderOrder={11} raycast={() => null}>
           <spriteMaterial map={classBadgeTexture(classIconName(kindOf(unit)), unit.side, classColor(kindOf(unit)))} transparent depthTest={false} />
         </sprite>
       )}

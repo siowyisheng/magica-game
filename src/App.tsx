@@ -5,7 +5,7 @@ import { EndTurnButton, InfoPanel, SummonPanel } from './ui/Panels';
 import { BottomMenu } from './ui/BottomMenu';
 import { Hud } from './ui/Hud';
 import { kindOf } from './rules';
-import { SIDE_COLORS } from './render/sprites';
+import { SIDE_TEXT_COLORS } from './render/sprites';
 import { useGame } from './store';
 import { MapEditor } from './editor/MapEditor';
 import { DevTool } from './dev/DevTool';
@@ -36,7 +36,7 @@ function GameOver() {
   return (
     <div className="game-over" onContextMenu={(e) => e.preventDefault()}>
       <div className="window">
-        <h2 style={won !== null ? { color: SIDE_COLORS[won] } : undefined}>{won === null ? 'Draw' : `${won === 0 ? 'Green' : 'Red'} wins`}</h2>
+        <h2 style={won !== null ? { color: SIDE_TEXT_COLORS[won] } : undefined}>{won === null ? 'Draw' : `${won === 0 ? 'Green' : 'Red'} wins`}</h2>
         <div className="muted">
           {timeUp
             ? `Time Limit reached · Magic Stones ${match.stones.filter((s) => s.owner === 0).length}–${match.stones.filter((s) => s.owner === 1).length}`

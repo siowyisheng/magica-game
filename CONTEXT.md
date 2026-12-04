@@ -73,7 +73,7 @@ A Unit that a Master brings onto a hex next to it, at most 1 Height above or bel
 _Avoid_: Summon (as a noun; "Summon" is the Command), monster, minion, creature
 
 **Class**:
-What a Familiar does when it Acts, worked out from its Ability and shown by an icon wherever it appears (the word only in detailed views): **Fighter** (an Ability labelled Attack that hits with ATK against DEF), **Caster** (labelled Attack, hitting with MAG against MDF), **Healer** (labelled Heal) or **Support** (labelled Buff, such as Empower, or Debuff). Each Class has its own icon colour (Fighter orange, Caster violet, Healer pink, Support cyan), outlined in the Side Colour. A Master shows the **Master icon**, a gold star, in the same places. A Familiar uses ATK or MAG, never both; the stat it doesn't use is 0 and isn't shown.
+What a Familiar does when it Acts, worked out from its Ability and shown by an icon wherever it appears (the word only in detailed views): **Fighter** (an Ability labelled Attack that hits with ATK against DEF), **Caster** (labelled Attack, hitting with MAG against MDF), **Healer** (labelled Heal) or **Support** (labelled Buff, such as Empower, or Debuff). Each Class has its own icon colour (Fighter orange, Caster violet, Healer pink, Support cyan), outlined in the Side Colour and shaped by Side (Green a rounded square, Red a shield with a pointed foot), so the Sides tell apart without colour. A Master shows the **Master icon**, a gold star, in the same places. A Familiar uses ATK or MAG, never both; the stat it doesn't use is 0 and isn't shown.
 _Avoid_: Role, archetype, type (Move Type is something else)
 
 **Side**:

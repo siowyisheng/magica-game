@@ -18,7 +18,7 @@ import {
   type SideId,
 } from '../rules';
 import { onlineSide, useGame } from '../store';
-import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
 import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
 import type { UnitKind } from '../rules';
@@ -92,7 +92,7 @@ export function UnitCard({ unitId }: { unitId: number }) {
   const align = alignmentBonus(k.alignment, match.clock);
   return (
     <div className="window summon-card">
-      <div className="title" style={{ color: SIDE_COLORS[u.side] }}>
+      <div className="title" style={{ color: SIDE_TEXT_COLORS[u.side] }}>
         {gradeOf(k) !== null && <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} title={`Grade ${gradeOf(k)}`} />} {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
         {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
         {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}

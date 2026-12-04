@@ -3,7 +3,7 @@
 
 import { useRef, useState } from 'react';
 import { PACE_DELAYS, useGame } from '../store';
-import { SIDE_COLORS } from '../render/sprites';
+import { SIDE_TEXT_COLORS } from '../render/sprites';
 import { replayTitle, metaOf } from '../replay/replay';
 import { TransportIcon } from './Transport';
 
@@ -167,7 +167,7 @@ function TakeoverForm() {
         <div className="muted small">The match continues live from this position. The Replay itself is kept as it is.</div>
         {([0, 1] as const).map((side) => (
           <div key={side} className="btn-row">
-            <span className="side-name" style={{ color: SIDE_COLORS[side], width: 60 }}>
+            <span className="side-name" style={{ color: SIDE_TEXT_COLORS[side], width: 60 }}>
               {side === 0 ? 'Green' : 'Red'}
             </span>
             {(['Human', 'AI'] as const).map((who) => (

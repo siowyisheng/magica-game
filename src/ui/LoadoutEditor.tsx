@@ -3,7 +3,7 @@
 
 import { useRef, useState } from 'react';
 import { ELEMENTS, LOADOUT_SIZE, FAMILIARS, kindOf } from '../rules';
-import { ELEMENT_COLORS } from '../render/sprites';
+import { ELEMENT_TEXT_COLORS } from '../render/sprites';
 import { useGame } from '../store';
 import { deleteLoadout, exportLoadoutsJson, importLoadoutsJson, isPlayable, listLoadouts, nameProblems, saveLoadout, saveProblems, type StoredLoadout } from '../loadouts/library';
 import { LoadoutStrip, SignatureStar } from './LoadoutView';
@@ -91,7 +91,7 @@ export function LoadoutEditor() {
               {draft.familiars.length} / {LOADOUT_SIZE}
             </b>
             {perElement.map(([e, n]) => (
-              <span key={e} style={{ color: ELEMENT_COLORS[e] }}>
+              <span key={e} style={{ color: ELEMENT_TEXT_COLORS[e] }}>
                 {e[0].toUpperCase() + e.slice(1)} {n}
               </span>
             ))}

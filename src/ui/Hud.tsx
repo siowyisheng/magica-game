@@ -33,7 +33,7 @@ import { onlineSide, summonOptions, useGame } from '../store';
 import { useOnline } from '../online/session';
 import { loadIdentity } from '../online/api';
 import { animElapsed } from '../anim';
-import { ELEMENT_COLORS, SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { ELEMENT_COLORS, SIDE_COLORS, SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { ClassIcon, Icon } from './icons';
 import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
@@ -258,7 +258,7 @@ function SideHud({ side }: { side: SideId }) {
   // where the base Income ends and each controlled Stone's share ends (on its lap of the bar)
   const stoneMarks = Array.from({ length: stones }, (_, i) => ((base + i * mp) % MANA_MAX) / MANA_MAX).filter((m) => m > 0);
   return (
-    <div className={`hud-side s${side}`} style={{ ['--side' as string]: SIDE_COLORS[side] }}>
+    <div className={`hud-side s${side}`} style={{ ['--side' as string]: SIDE_COLORS[side], ['--side-text' as string]: SIDE_TEXT_COLORS[side] }}>
       <div className="hud-portrait">
         <div
           className={`hud-face ${own ? 'own' : loadoutOpen ? 'open' : ''}`}
