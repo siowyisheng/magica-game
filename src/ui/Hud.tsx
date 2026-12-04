@@ -347,7 +347,7 @@ function PortraitLoadout({ side, name, onClose }: { side: SideId; name: string; 
     <div className="portrait-loadout window">
       <div className="pl-head">
         <span>{name ? `${name}’s Loadout` : 'Loadout'}</span>
-        <button className="pl-close" onClick={onClose} title="Close" aria-label="Close">
+        <button className="pl-close" onClick={onClose} title="Close (Esc)" aria-label="Close" data-escape>
           ✕
         </button>
       </div>

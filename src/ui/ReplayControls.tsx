@@ -182,7 +182,9 @@ function TakeoverForm() {
           </div>
         ))}
         <div className="btn-row end">
-          <button onClick={() => g().setTakeoverOpen(false)}>Cancel</button>
+          <button onClick={() => g().setTakeoverOpen(false)} data-escape>
+            Cancel
+          </button>
           <button className="primary" onClick={() => g().playFromHere(ai)}>
             Start
           </button>

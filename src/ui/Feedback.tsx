@@ -51,7 +51,9 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
           <>
             <div>Thanks! It’s on its way.</div>
             <div className="btn-row end">
-              <button onClick={onClose}>Close</button>
+              <button onClick={onClose} data-escape>
+                Close
+              </button>
             </div>
           </>
         ) : (
@@ -87,7 +89,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
             {state.kind === 'waking' && <div className="small">Sending… (the server is waking up)</div>}
             {state.kind === 'error' && <div className="bad small">{state.text}</div>}
             <div className="btn-row end">
-              <button onClick={onClose} disabled={busy}>
+              <button onClick={onClose} disabled={busy} data-escape>
                 Cancel
               </button>
               <button className="primary" onClick={send} disabled={busy || !message.trim()}>

@@ -81,6 +81,13 @@ export function App() {
       if (g.screen !== 'game' || (e.repeat && !e.code.startsWith('Arrow'))) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      // Escape closes what is open on top (its [data-escape] button) before it means Undo;
+      // while a dialog or menu is open, no game key reaches the match behind it
+      if (e.code === 'Escape') {
+        const close = document.querySelector<HTMLElement>('[data-escape]:not(:disabled)');
+        if (close) return close.click();
+      }
+      if (document.querySelector('.modal-back, .menu-pop')) return;
       if (e.code === 'Space') {
         e.preventDefault();
         // a Replay: Watch ▸ on or off; in a match, Space ends the person's turn

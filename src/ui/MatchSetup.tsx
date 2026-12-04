@@ -142,7 +142,9 @@ export function MatchSetupDialog() {
             Edit Loadouts…
           </button>
           <span className="spacer" />
-          <button onClick={() => setOpen(false)}>Cancel</button>
+          <button onClick={() => setOpen(false)} data-escape>
+            Cancel
+          </button>
           <button className="primary" onClick={() => start({ ...setup, mapId })}>
             Start
           </button>

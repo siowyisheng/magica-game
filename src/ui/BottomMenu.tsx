@@ -241,7 +241,8 @@ const CONTROLS: [string, string][] = [
   ['Right-drag / WASD', 'Pan'],
   ['Q / E', 'Turn the view'],
   ['Click a hex', 'Move, Act, or face it'],
-  ['Right-click', 'Undo the move'],
+  ['Right-click / Esc', 'Undo the move (Esc closes a dialog first)'],
+  ['Tab, then Enter', 'Pick a Familiar or a button'],
   ['Space', 'End Turn'],
   ['P', 'Pause'],
 ];
