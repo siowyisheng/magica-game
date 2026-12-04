@@ -149,7 +149,7 @@ export function ReplaysScreen() {
             }
           }}
         />
-        <button onClick={() => setScreen('game')}>Back to the match</button>
+        <button onClick={() => setScreen('game')}>Back to game</button>
       </div>
       <div className="replay-list">
         <div className="title">Saved</div>
