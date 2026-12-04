@@ -214,8 +214,8 @@ function Clocks() {
         </div>
       )}
       {result && (
-        <div className="online-result">
-          <b>{result.winner === 'draw' ? 'Draw' : result.winner === side ? 'You won' : 'You lost'}</b>
+        <div className={`online-result ${result.winner === 'draw' ? 'draw' : result.winner === side ? 'won' : 'lost'}`}>
+          <b className="outcome">{result.winner === 'draw' ? 'Draw' : result.winner === side ? 'You won' : 'You lost'}</b>
           <span className="muted small">
             {' '}
             · {result.reason === 'master' ? 'a Master fell' : result.reason === 'timeLimit' ? 'Time Limit' : result.reason === 'resign' ? 'resigned' : 'abandoned'}

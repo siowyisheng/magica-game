@@ -81,7 +81,7 @@ export function OnlineScreen() {
             <span>Name</span>
             <input value={name} maxLength={24} placeholder="Your name" onChange={(e) => setName(e.target.value)} />
           </label>
-          {stage && <div className="muted small">You’re in an Online Match. Starting another leaves it.</div>}
+          {stage && stage !== 'ended' && stage !== 'failed' && <div className="muted small">You’re in an Online Match. Starting another leaves it.</div>}
         </div>
         <div className="window">
           <div className="title">Create a match</div>
