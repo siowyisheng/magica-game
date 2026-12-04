@@ -124,7 +124,9 @@ export function DevTool() {
                 const n = kindWarnings(k, roster).length;
                 return (
                   <button key={k.id} className={`map-item dev-item ${k.id === selected ? 'on' : ''}`} onClick={() => setSelected(k.id)}>
-                    <img src={unitIconUrl(k.id, 0)} alt="" />
+                    <span className="dev-face">
+                      <img src={unitIconUrl(k.id, 0)} alt="" />
+                    </span>
                     <span className="dev-name">{k.name}</span>
                     {isEdited(k.id) && <span className="tag edited" title="Edited in this browser">edited</span>}
                     {isRepoEdited(k.id) && <span className="tag repo" title="Changed in the repo's balance file">repo</span>}

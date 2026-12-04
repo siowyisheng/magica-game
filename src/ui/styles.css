@@ -294,7 +294,8 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
 .devtool .flash { color: #ffe066; }
 .dev-list { width: 210px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
 .dev-item { display: flex; align-items: center; gap: 6px; padding: 1px 4px; width: 100%; margin-bottom: 2px; }
-.dev-item img { width: 22px; height: 28px; image-rendering: pixelated; object-fit: contain; }
+.dev-face { position: relative; flex: none; width: 26px; height: 26px; overflow: hidden; border-radius: 3px; background: radial-gradient(circle at 50% 65%, #2c3456, #0d1020 75%); }
+.dev-face img { position: absolute; left: 50%; bottom: -14px; height: 260%; transform: translateX(-50%); image-rendering: pixelated; }
 .dev-item .dev-name { flex: 1; }
 .tag { font-size: 10px; padding: 0 4px; border-radius: 3px; }
 .tag.edited { background: #4a6ad8; color: #fff; }
