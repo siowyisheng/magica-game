@@ -82,7 +82,7 @@ export function ReplayBar() {
         <button onClick={() => g().replayJump(-1)} disabled={r.index === 0} title="One turn back (←, or wheel up)" aria-label="One turn back">
           <TransportIcon name="back" />
         </button>
-        <button className="watch-turn" onClick={() => g().replayStep(1)} disabled={r.index >= r.cursor.playable} title="Watch the next turn (Shift+→)">
+        <button className="watch-turn primary" onClick={() => g().replayStep(1)} disabled={r.index >= r.cursor.playable} title="Watch the next turn (Shift+→)">
           <TransportIcon name="play" /> Turn
         </button>
         <button onClick={() => g().replayJump(1)} disabled={r.index >= r.cursor.playable} title="Jump to the next turn (→, or wheel down)" aria-label="Next turn">
