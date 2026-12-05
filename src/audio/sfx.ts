@@ -2,7 +2,7 @@
 
 import type { Element } from '../rules';
 import { drum, noise, tone, midiToHz, type Ctx } from './synth';
-import { creatureOf, cry, type Weapon } from './creatures';
+import { creatureOf, cry, VOICE_TRIM, type Weapon } from './creatures';
 import { utter } from './voice';
 import type { Sampler } from './sampler';
 import type { InstrumentId } from './instruments';
@@ -229,7 +229,7 @@ export function playSfx(ctx: Ctx, out: AudioNode, s: Sfx, t: number, sampler?: S
       const breathy = which === 'hiss' || which === 'whisper';
       const soft = (c.voice.source === 'triangle' || c.voice.source === 'sine') && c.voice.pitch < 350;
       const level = (0.32 + Math.min(0.1, (c.voice.size - 1) * 0.1)) * (breathy ? 2.4 : 1) * (soft ? 1.8 : 1);
-      utter(ctx, out, t, c.voice, cry(which, Math.random()), level, s.pan ?? 0);
+      utter(ctx, out, t, c.voice, cry(which, Math.random()), level * (VOICE_TRIM[s.kind] ?? 1), s.pan ?? 0);
       return;
     }
     case 'arrow':
