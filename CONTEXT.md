@@ -73,6 +73,20 @@ _Avoid_: Bonus Familiar, new unit
 The Campaign's fantasy map, on which each Battle is a place joined to the next by a road; won Battles are marked, the next one is open, and the rest are locked.
 _Avoid_: Level select, overworld
 
+**Region**:
+One of the World Map's five lands (the Greenmeads, the Sunken Marsh, the Glass Desert, the Frostpeaks and the Ember Citadel), each holding six Battles in a row, with its own Theme and its own music; its ruler is the enemy in its sixth Battle.
+_Avoid_: Zone, chapter, world
+
+## Music
+
+**Track**:
+One piece of battle music, written note by note and played with sampled instruments. It has a short intro heard once and a body that loops. Each Track belongs to a Region and is tagged with a Time of Day it suits (or either) and an energy, from calm to intense. There are 15: a calm, a middling and an intense one per Region.
+_Avoid_: Song, theme (Theme is the map's look), BGM
+
+**Shuffle**:
+How the next Track is chosen when one has played long enough: never the one just heard, favouring Tracks whose Time of Day and energy fit the fight's moment. In a Campaign Battle it favours the Battle's Region, and a ruler's Battle opens on its Region's intense Track.
+_Avoid_: Playlist
+
 ## Online play
 
 **Online Match**:
