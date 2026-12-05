@@ -102,7 +102,7 @@ S.oracle = {
     m.ell(add(hc, [0, -0.005, 0.0]), [r * 1.03, 0.026, r * 1.03], 'side2', [-0.12, 0, 0]);
     m.tube([add(hc, [0.03, 0.0, -0.12]), add(hc, [0.07, -0.1, -0.15])], [0.014, 0.008], 'side2');
     // signature: third eye
-    m.eye(add(hc, [0, 0.06, r * 0.95]), [0, 0.35, 1], 'glow', 'accent');
+    m.eye(add(hc, [0, 0.06, r * 0.95]), [0, 0.35, 1], 'glint', 'accent');
     // crystal ball between the hands
     const bc: V3 = [0, waistY + 0.13 + lift + flick(p, 1, 0.008), 0.19];
     m.ball(bc, 0.05, 'crystal');
@@ -138,7 +138,7 @@ S.lich = {
       m.spike([Math.sin(a) * 0.12, 0.04, Math.cos(a) * 0.1], [Math.sin(a) * 0.15, -0.0, Math.cos(a) * 0.12], 0.02, 'side');
     }
     // skull: glowing sockets, no nose, a toothy grin
-    eyes(m, hc, r, 'glow', 'iris', 0.38, -0.12, 'fierce');
+    eyes(m, hc, r, 'glint', 'iris', 0.38, -0.12, 'fierce');
     mouthAt(m, hc, r, -0.55, 'fang', 0.04);
     mouthAt(m, hc, r, -0.55, 'fang', -0.04);
     // jagged crown
@@ -186,7 +186,7 @@ S.witch = {
     // tall crooked hat
     const hat = m.group();
     m.ell(add(hc, [0, 0.085, -0.03]), [0.2, 0.018, 0.17], 'dark', [-0.3, 0, 0], hat);
-    m.tube([add(hc, [0, 0.09, -0.04]), add(hc, [0.01, 0.2, -0.07]), add(hc, [-0.04, 0.3, -0.1]), add(hc, [-0.12, 0.33, -0.12])], [0.1, 0.065, 0.035, 0.012], 'dark', hat);
+    m.tube([add(hc, [0, 0.09, -0.04]), add(hc, [0.01, 0.18, -0.07]), add(hc, [-0.05, 0.25, -0.1]), add(hc, [-0.14, 0.26, -0.12])], [0.1, 0.065, 0.035, 0.012], 'dark', hat);
     m.ell(add(hc, [0, 0.11, -0.04]), [0.104, 0.02, 0.095], 'accent', [-0.3, 0, 0]);
     // signature: cauldron charm bubbling on the belt
     const cc: V3 = [-0.1, waistY - 0.02, 0.07];
@@ -223,7 +223,7 @@ S.warlock = {
       for (let k = 0; k < 5; k++) pts.push([s * 0.04 + s * k * 0.035 + flick(p, i * 5 + k, 0.015), waistY + 0.15 + lift - k * 0.06 + Math.abs(s) * k * 0.01, -0.08 - k * 0.04]);
       m.tube(pts, [0.03, 0.027, 0.022, 0.015, 0.006], 'dark');
     }
-    eyes(m, hc, r, 'glow', 'iris', 0.4, -0.15, 'fierce', 'hair');
+    eyes(m, hc, r, 'glint', 'iris', 0.4, -0.15, 'fierce', 'hair');
     mouthAt(m, hc, r, -0.55, 'mouth', 0, 'smirk');
     // deep hood
     const hood = m.group();
@@ -235,7 +235,7 @@ S.warlock = {
     const ec = add(hand, [0, 0.36, 0]);
     both((s) => m.tube([add(ec, [s * 0.02, -0.04, 0]), add(ec, [s * 0.06, 0.02, 0]), add(ec, [s * 0.03, 0.07, 0])], [0.01, 0.009, 0.003], 'dark'));
     m.ball(ec, 0.035, 'white');
-    m.eye(add(ec, [0, 0, 0.032]), [0, 0, 1], 'slit', 'accent');
+    m.eye(add(ec, [0, 0, 0.032]), [0, 0, 1], 'snake', 'accent');
   },
 };
 
@@ -295,7 +295,7 @@ S.banshee = {
     });
     const { hc, r, waistY, lift } = f;
     wispHem(m, p, hover + 0.1, 'side2', 0.13);
-    eyes(m, hc, r, 'glow', 'iris', 0.4, -0.15, 'sad', 'hair');
+    eyes(m, hc, r, 'glint', 'iris', 0.4, -0.15, 'sad', 'hair');
     mouthAt(m, hc, r, -0.55, 'mouth', 0, 'shout');
     m.mouth(add(hc, [0, -0.06, r * 0.9]), [0, -0.3, 1], 'fang');
     // signature: hair streaming up and back as if in a gale
@@ -338,7 +338,7 @@ S.vampire = {
     m.poly([[-0.17, 0.03, -0.13], [0.17, 0.03, -0.13], [0.15, 0.06, -0.1], [-0.15, 0.06, -0.1]], 'red');
     // signature: bat-wing collar
     both((s) => membrane(m, [s * 0.03, waistY + 0.18 + lift, -0.04], [[s * 0.13, waistY + 0.38 + lift, -0.06], [s * 0.17, waistY + 0.3 + lift, -0.06], [s * 0.2, waistY + 0.24 + lift, -0.05], [s * 0.1, waistY + 0.18 + lift, -0.04]], 'side2'));
-    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18, 'smug', 'hair');
+    eyes(m, hc, r, 'snake', 'iris', 0.4, -0.18, 'smug', 'hair');
     mouthAt(m, hc, r, -0.55, 'mouth', 0, 'smirk');
     mouthAt(m, hc, r, -0.55, 'fang', 0.03);
     // slicked hair with a widow's peak
@@ -546,7 +546,7 @@ S.naga = {
     m.ell(add(hc, [0, 0.0, -0.08]), [0.2, 0.22, 0.03], 'side', [0.1, 0, 0], hood);
     m.ell(add(hc, [0, 0.0, -0.065]), [0.15, 0.17, 0.02], 'belly', [0.1, 0, 0], hood);
     both((s) => m.ell(add(hc, [s * 0.09, 0.05, -0.05]), [0.025, 0.02, 0.005], 'accent'));
-    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18, 'fierce', 'hair');
+    eyes(m, hc, r, 'snake', 'iris', 0.4, -0.18, 'fierce', 'hair');
     mouthAt(m, hc, r, -0.55, 'mouth', 0, 'snarl');
     hairCap(m, hc, r);
     // trident
@@ -704,8 +704,8 @@ S.shadow = {
     // mask covering the lower face; glowing eyes
     m.ell(add(hc, [0, 0.02, -0.01]), [r * 1.05, r * 1.0, r * 1.0], 'dark');
     m.ell(add(hc, [0, -0.04, 0.03]), [r * 1.0, r * 0.55, r * 0.95], 'side2');
-    m.eye(add(hc, [0.04, 0.02, r * 0.95]), [0.35, 0, 1], 'glow', 'iris');
-    m.eye(add(hc, [-0.04, 0.02, r * 0.95]), [-0.35, 0, 1], 'glow', 'iris');
+    m.eye(add(hc, [0.04, 0.02, r * 0.95]), [0.35, 0, 1], 'glint', 'iris');
+    m.eye(add(hc, [-0.04, 0.02, r * 0.95]), [-0.35, 0, 1], 'glint', 'iris');
     m.tube([add(hc, [0, 0.04, -0.1]), add(hc, [0.05, 0.02, -0.2])], [0.014, 0.004], 'side');
     // signature: crescent kunai
     const hand: V3 = [0.18, waistY + 0.17 + lift, 0.12];

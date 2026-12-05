@@ -1,6 +1,6 @@
 // Shared body-part helpers for the sprite designs.
 
-import { Model, type EyeStyle, type Mat, type Mood, type MouthStyle, type Pose, type V3, add, mx } from './model';
+import { Model, type EyeStyle, type Mat, type Mood, type MouthStyle, type Pose, type V3, add, lerp3, mx } from './model';
 
 /** A point (and its normal) on a sphere at yaw/pitch from the forward axis. */
 export function onSphere(c: V3, r: number, yaw: number, pitch: number): [V3, V3] {
@@ -155,6 +155,8 @@ export interface FigureOpts {
   headR?: number;
   /** Hover height (floating figures). */
   hover?: number;
+  /** Accent for the belt, collar and cuffs (default gold); null for none. */
+  trim?: Mat | null;
 }
 
 /**
@@ -168,6 +170,7 @@ export function figure(m: Model, p: Pose, o: FigureOpts) {
   const sw = o.shoulders ?? 0.1;
   const waistY = y0 + (o.waistY ?? 0.27);
   const torso = m.group();
+  const trim = o.trim === undefined ? 'gold' : o.trim;
   // waist and chest
   m.ell([0, waistY + 0.02, 0], [sw * 0.62, 0.06, sw * 0.5], o.top, [0, 0, 0], torso);
   m.ell([0, waistY + 0.11 + lift * 0.5, 0.0], [sw * 0.92 * swell, 0.085, sw * 0.62 * swell], o.top, [0, 0, 0], torso);
@@ -211,11 +214,18 @@ export function figure(m: Model, p: Pose, o: FigureOpts) {
     m.tube([sh, el], [0.03, 0.027], o.sleeve ?? o.top, g);
     m.tube([el, hand], [0.025, 0.022], o.sleeve ? o.sleeve : skin, g);
     m.ball(hand, 0.026, skin);
+    if (trim && o.sleeve) m.ball(lerp3(el, hand, 0.82), 0.026, trim);
   });
   // heads a touch smaller than chibi, for heroic rather than toy-like proportions
   const r = (o.headR ?? 0.13) * 0.92;
   const hc: V3 = [0, waistY + 0.2 + r * 0.9 + lift, 0.01];
   m.ball([0, waistY + 0.2 + lift, 0], 0.03, skin); // neck
+  m.neckY = waistY + 0.2 + lift;
+  // costume trim: a belt, a collar and cuffs in an accent colour break up the garment
+  if (trim) {
+    m.ell([0, waistY + 0.01, 0.0], [sw * 0.66, 0.014, sw * 0.54], trim);
+    m.ell([0, waistY + 0.18 + lift, 0.0], [sw * 0.5, 0.016, sw * 0.42], trim, [0.2, 0, 0]);
+  }
   // a skull with a defined jaw and chin, so the face reads older than a round ball
   const hg = m.group();
   m.ball(hc, r, skin, hg);
