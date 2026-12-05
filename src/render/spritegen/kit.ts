@@ -1,6 +1,6 @@
 // Shared body-part helpers for the sprite designs.
 
-import { Model, type EyeStyle, type Mat, type Pose, type V3, add, mx } from './model';
+import { Model, type EyeStyle, type Mat, type Mood, type MouthStyle, type Pose, type V3, add, mx } from './model';
 
 /** A point (and its normal) on a sphere at yaw/pitch from the forward axis. */
 export function onSphere(c: V3, r: number, yaw: number, pitch: number): [V3, V3] {
@@ -9,16 +9,16 @@ export function onSphere(c: V3, r: number, yaw: number, pitch: number): [V3, V3]
 }
 
 /** Two eyes on a head sphere. */
-export function eyes(m: Model, c: V3, r: number, style: EyeStyle, color: Mat = 'iris', spread = 0.42, pitch = -0.12) {
+export function eyes(m: Model, c: V3, r: number, style: EyeStyle, color: Mat = 'iris', spread = 0.42, pitch = -0.12, mood?: Mood, brow?: Mat) {
   for (const s of [-1, 1]) {
     const [p, n] = onSphere(c, r, s * spread, pitch);
-    m.eye(p, n, style, color);
+    m.eye(p, n, style, color, mood, brow);
   }
 }
 
-export function mouthAt(m: Model, c: V3, r: number, pitch = -0.45, kind: 'mouth' | 'fang' = 'mouth', yaw = 0) {
+export function mouthAt(m: Model, c: V3, r: number, pitch = -0.45, kind: 'mouth' | 'fang' = 'mouth', yaw = 0, mstyle?: MouthStyle) {
   const [p, n] = onSphere(c, r, yaw, pitch);
-  m.mouth(p, n, kind);
+  m.mouth(p, n, kind, mstyle);
 }
 
 /** Breathing offsets: chest swell and a small rise of everything above it. */
@@ -129,7 +129,7 @@ export function beast(m: Model, p: Pose, o: BeastOpts) {
   // eyes on the front of the skull
   for (const s of [-1, 1]) {
     const [pt, n] = onSphere(hc, 0.095 * k, s * 0.5, 0.15);
-    m.eye(pt, n, 'beast', o.iris ?? 'iris');
+    m.eye(pt, n, 'glow', o.iris ?? 'iris');
   }
   // tail, rising then curling
   const sw = flick(p, 3, 0.02);
@@ -178,21 +178,26 @@ export function figure(m: Model, p: Pose, o: FigureOpts) {
     const g = m.group();
     const top = waistY - 0.01;
     const bottom = Math.max(y0 + 0.02, top - len);
-    // a bell: stacked flattened discs widening toward a flat hem
-    const n = 7;
+    // a smooth bell, swept back as if in motion: many thin discs (no visible banding),
+    // the hem trailing behind and swinging a little with the breath
+    const n = 18;
+    const sweep = 0.05 + 0.012 * p.breath;
     for (let i = 0; i < n; i++) {
       const t = i / (n - 1);
       const r = sw * (0.62 + flare * Math.pow(t, 1.4));
       const y = top - (top - bottom) * t;
-      m.ell([0, y, -0.005 * t], [r, (top - bottom) / (n - 1) * 0.9 + 0.012, r * 0.86], mat, [0, 0, 0], g);
+      m.ell([0, y, -sweep * t * t], [r, (top - bottom) / (n - 1) * 1.6 + 0.01, r * 0.86], mat, [0, 0, 0], g);
     }
-    if (o.skirt.hem) m.ell([0, bottom + 0.012, -0.005], [sw * (0.62 + flare) * 1.04, 0.016, sw * (0.62 + flare) * 0.9], o.skirt.hem);
+    if (o.skirt.hem) m.ell([0, bottom + 0.012, -sweep], [sw * (0.62 + flare) * 1.04, 0.016, sw * (0.62 + flare) * 0.9], o.skirt.hem);
   }
   if (o.legs) {
+    // a fighting stance: the right foot forward with the knee bent, the left back
     both((s) => {
       const g = m.group();
-      m.tube([[s * sw * 0.4, waistY - 0.02, 0], [s * sw * 0.45, y0 + 0.1, 0.01], [s * sw * 0.47, y0 + 0.04, 0.02]], [0.036, 0.03, 0.028], o.legs!.mat, g);
-      m.ell([s * sw * 0.47, y0 + 0.025, 0.04], [0.035, 0.026, 0.05], o.legs!.boot);
+      const fz = s > 0 ? 0.055 : -0.06;
+      const knee: V3 = [s * sw * 0.5, y0 + (waistY - y0) * 0.5, fz * 0.5 + (s > 0 ? 0.03 : 0)];
+      m.tube([[s * sw * 0.4, waistY - 0.02, 0], knee, [s * sw * 0.52, y0 + 0.04, fz]], [0.038, 0.031, 0.028], o.legs!.mat, g);
+      m.ell([s * sw * 0.52, y0 + 0.025, fz + 0.02], [0.035, 0.026, 0.052], o.legs!.boot, [0, s > 0 ? 0.15 : -0.2, 0]);
     });
   }
   // arms
@@ -207,9 +212,13 @@ export function figure(m: Model, p: Pose, o: FigureOpts) {
     m.tube([el, hand], [0.025, 0.022], o.sleeve ? o.sleeve : skin, g);
     m.ball(hand, 0.026, skin);
   });
-  const r = o.headR ?? 0.13;
+  // heads a touch smaller than chibi, for heroic rather than toy-like proportions
+  const r = (o.headR ?? 0.13) * 0.92;
   const hc: V3 = [0, waistY + 0.2 + r * 0.9 + lift, 0.01];
   m.ball([0, waistY + 0.2 + lift, 0], 0.03, skin); // neck
-  m.ball(hc, r, skin);
+  // a skull with a defined jaw and chin, so the face reads older than a round ball
+  const hg = m.group();
+  m.ball(hc, r, skin, hg);
+  m.ell(add(hc, [0, -r * 0.42, r * 0.22]), [r * 0.72, r * 0.6, r * 0.72], skin, [0.25, 0, 0], hg);
   return { hc, r, waistY, sw, lift, swell, y0 };
 }
