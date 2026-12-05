@@ -43,18 +43,21 @@ export type AnimStep =
       heal: boolean;
       /** High Trajectory: drawn on a tall arc; Direct: a straight line. */
       high: boolean;
+      /** The shooter's kind: picks the missile's picture. */
+      by?: string;
       t0: number;
       t1: number;
     }
-  | { kind: 'hit'; unitIds: number[]; t0: number; t1: number }
+  /** `by`: the attacker's kind, which picks the mark the blow leaves. */
+  | { kind: 'hit'; unitIds: number[]; by?: string; t0: number; t1: number }
   /**
    * The windup before a shot, a spell or a Burst: `draw` pulls a bow back (a ranged physical
    * hit); `cast` gathers light in the caster's colour as it rises a little (a magical Ability:
    * damage, heal, Empower, Debuff); `gather` crouches while a ring of light closes in (a Burst).
    */
-  | { kind: 'windup'; unitId: number; style: 'draw' | 'cast' | 'gather'; from: Hex; target: Hex; element: Element | null; heal: boolean; t0: number; t1: number }
+  | { kind: 'windup'; unitId: number; style: 'draw' | 'cast' | 'gather'; from: Hex; target: Hex; element: Element | null; heal: boolean; by?: string; t0: number; t1: number }
   /** A Burst: a shockwave ring expanding from the caster to `radius` hexes. */
-  | { kind: 'burst'; at: Hex; radius: number; element: Element | null; t0: number; t1: number }
+  | { kind: 'burst'; at: Hex; radius: number; element: Element | null; by?: string; t0: number; t1: number }
   /** Master glows and approaches, a light blooms on the hex, the familiar fades in, the Master backs off. */
   /**
    * Capture: a column of light in the Side Colour rises from the Magic Stone, which takes
@@ -273,20 +276,20 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
       steps.push({ kind: 'melee', unitId: unit.id, from: action.to, target: cmd.target, t0: t, t1: t + MELEE_MS });
       const impact = t + MELEE_MS * MELEE_IMPACT;
       impactT = impact;
-      if (target) steps.push({ kind: 'hit', unitIds: [target.id], t0: impact, t1: impact + HIT_MS });
+      if (target) steps.push({ kind: 'hit', unitIds: [target.id], by: unit.kind, t0: impact, t1: impact + HIT_MS });
       t += MELEE_MS;
     } else {
       // draw the bow, then loose
-      steps.push({ kind: 'windup', unitId: unit.id, style: 'draw', from: action.to, target: cmd.target, element: kind.element, heal: false, t0: t, t1: t + WINDUP_MS.draw });
+      steps.push({ kind: 'windup', unitId: unit.id, style: 'draw', from: action.to, target: cmd.target, element: kind.element, heal: false, by: unit.kind, t0: t, t1: t + WINDUP_MS.draw });
       t += WINDUP_MS.draw;
       const fly = 180 + 90 * d;
       const high = trajectoryOf(ab) === 'high';
       const flyMs = high ? fly + 140 : fly;
-      steps.push({ kind: 'projectile', from: action.to, to: cmd.target, style: 'arrow', element: kind.element, heal: false, high, t0: t, t1: t + flyMs });
+      steps.push({ kind: 'projectile', from: action.to, to: cmd.target, style: 'arrow', element: kind.element, heal: false, high, by: unit.kind, t0: t, t1: t + flyMs });
       t += flyMs - fly;
       t += fly;
       impactT = t;
-      if (target) steps.push({ kind: 'hit', unitIds: [target.id], t0: t, t1: t + HIT_MS });
+      if (target) steps.push({ kind: 'hit', unitIds: [target.id], by: unit.kind, t0: t, t1: t + HIT_MS });
       t += HIT_MS;
     }
   } else if (cmd.type === 'act') {
@@ -296,7 +299,7 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
       const d = hexDistance(action.to, cmd.target);
       // gather the power first: light for a spell, a closing ring for a Burst
       const style = ab.kind === 'damage' && ab.burst ? 'gather' : 'cast';
-      steps.push({ kind: 'windup', unitId: unit.id, style, from: action.to, target: cmd.target, element: kind.element, heal: ab.kind === 'heal' || ab.kind === 'empower', t0: t, t1: t + WINDUP_MS[style] });
+      steps.push({ kind: 'windup', unitId: unit.id, style, from: action.to, target: cmd.target, element: kind.element, heal: ab.kind === 'heal' || ab.kind === 'empower', by: unit.kind, t0: t, t1: t + WINDUP_MS[style] });
       t += WINDUP_MS[style];
       if (ab.kind === 'empower') {
         steps.push({ kind: 'empower', from: action.to, to: cmd.target, t0: t, t1: t + EMPOWER_MS });
@@ -304,7 +307,7 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
         t += EMPOWER_MS;
       } else if (ab.kind === 'damage' && ab.burst) {
         const ms = 320 + 120 * ab.radius;
-        steps.push({ kind: 'burst', at: action.to, radius: ab.radius, element: kind.element, t0: t, t1: t + ms });
+        steps.push({ kind: 'burst', at: action.to, radius: ab.radius, element: kind.element, by: unit.kind, t0: t, t1: t + ms });
         t += Math.round(ms * 0.6); // units are hit as the wave passes
       } else if (d > 0) {
         const high = trajectoryOf(ab) === 'high';
@@ -317,6 +320,7 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
           element: kind.element,
           heal: ab.kind === 'heal',
           high,
+          by: unit.kind,
           t0: t,
           t1: t + fly,
         });
@@ -324,7 +328,7 @@ export function planCommandAnim(before: MatchState, action: { unitId: number; to
       }
       if (ab.kind !== 'empower') {
         impactT = t;
-        if (ab.kind === 'damage' && hitIds.length) steps.push({ kind: 'hit', unitIds: hitIds, t0: t, t1: t + HIT_MS });
+        if (ab.kind === 'damage' && hitIds.length) steps.push({ kind: 'hit', unitIds: hitIds, by: unit.kind, t0: t, t1: t + HIT_MS });
         t += HIT_MS;
       }
     }

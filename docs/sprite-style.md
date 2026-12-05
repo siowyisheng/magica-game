@@ -42,3 +42,20 @@ Familiars are always creatures (beasts, monsters, elementals), never people. Eac
 
 Helpers live in `creature.ts`: curved tubes, horns, claws, jointed legs, a stride-posed
 four-legged body (`quad`), feathered and leathery wings, and spike rows.
+
+## Attacks
+
+Every kind attacks in its own way (`src/render/attackStyles.ts`), always with the same
+three beats: a windup, the blow landing at the same moment as before, and a
+follow-through.
+
+- **Lunge**: the melee motion. A pounce leaps in an arc, a charge backs off and dashes
+  low, a strike rears up and snaps down, a slam rises and drops with a heavy squash, a
+  swoop climbs and dives, a roll spins in, a puff swells and darts, a bite feints then
+  snaps. Weapon fighters slash. Squash and stretch keep the feet on the ground, and the
+  sprite leans toward its target.
+- **Mark**: what appears on the target as the blow lands: claw streaks, fangs, a
+  starburst, a snowflake, flames, petals, a holy cross. It snaps in, swells and fades
+  while bits fly off (`marks.tsx`). Burst casters fling their mark around the wave.
+- **Missile**: what a ranged kind shoots (`missiles.ts`): pixel-art pictures that form
+  during the windup, then fly, turning, spinning or wobbling, with a glow and a trail.
