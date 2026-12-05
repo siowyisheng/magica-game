@@ -49,6 +49,7 @@ import { themeOf, type Theme } from './themes';
 import { attackStyle, lungePose } from './attackStyles';
 import { missileLook, missileTexture } from './missiles';
 import { MarkLayer, spawnMark } from './marks';
+import { focusHexes, useTutorial } from '../tutorial/tutorial';
 
 export { STEP, hexToWorld };
 
@@ -1877,6 +1878,38 @@ function Projectiles() {
   );
 }
 
+// ---------- the Tutorial's pointers ----------
+
+const FOCUS_MAX = 6;
+const focusGeo = new THREE.RingGeometry(0.6, 0.92, 6).rotateX(-Math.PI / 2).rotateY(Math.PI / 6);
+
+/** Gold rings pulsing on the hexes the Coach points at. */
+function TutorialFocus() {
+  const match = useGame((s) => s.match);
+  const step = useTutorial((s) => `${s.lesson}:${s.step}:${s.complete}`);
+  const hexes = useMemo(() => (useTutorial.getState().complete ? [] : focusHexes().slice(0, FOCUS_MAX)), [match, step]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refs = useRef<(THREE.Mesh | null)[]>([]);
+  const mats = useMemo(() => Array.from({ length: FOCUS_MAX }, () => new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, depthTest: false, toneMapped: false })), []);
+  useFrame(() => {
+    const t = performance.now() / 1000;
+    for (let i = 0; i < FOCUS_MAX; i++) {
+      const m = refs.current[i];
+      if (!m) continue;
+      const k = 0.5 + 0.5 * Math.sin(t * 5);
+      m.scale.setScalar(1 + 0.08 * k);
+      mats[i].opacity = 0.45 + 0.5 * k;
+    }
+  });
+  return (
+    <>
+      {hexes.map((h, i) => {
+        const p = worldAt(match, h);
+        return <mesh key={i} ref={(el) => (refs.current[i] = el)} geometry={focusGeo} material={mats[i]} position={[p.x, p.y + 0.06, p.z]} renderOrder={13} raycast={() => null} />;
+      })}
+    </>
+  );
+}
+
 // ---------- projection of overlay anchors ----------
 
 function Projector() {
@@ -1937,6 +1970,7 @@ function Scene() {
       <Highlights />
       <Units />
       <Projectiles />
+      <TutorialFocus />
       <MarkLayer />
       <Projector />
     </>

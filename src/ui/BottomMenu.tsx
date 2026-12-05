@@ -10,6 +10,8 @@ import { listMaps } from '../maps/library';
 import { fromMapDef, useEditor } from '../editor/editorStore';
 import { FeedbackDialog } from './Feedback';
 import { TransportIcon } from './Transport';
+import { confirmAsk } from './Confirm';
+import { useTutorial } from '../tutorial/tutorial';
 
 const DEV_KEY = 'magica.dev';
 
@@ -37,6 +39,14 @@ export function enterCode(raw: string): boolean {
 }
 
 /** Open the editor on the map the current match is played on. */
+/** The Lesson list, on the Landing Screen (leaving a match being played asks first). */
+async function openTutorial() {
+  const s = useGame.getState();
+  const playing = s.match.winner === null && !s.replay && !s.match.sides.every((x) => x.ai);
+  if (playing && useTutorial.getState().lesson === null && !(await confirmAsk('Leave this match for the Tutorial?', 'Leave'))) return;
+  useTutorial.getState().leave();
+}
+
 function openEditor() {
   const g = useGame.getState();
   const m = listMaps().find((x) => x.id === g.mapId);
@@ -134,6 +144,11 @@ export function BottomMenu() {
               <button className="menu-btn" onClick={() => g().setScreen('replays')}>
                 Watch Replay
               </button>
+              {!online && (
+                <button className="menu-btn" onClick={openTutorial} title="Short Lessons that teach the game">
+                  Tutorial
+                </button>
+              )}
             </div>
             {dev && (
               <div className="menu-group">
@@ -199,7 +214,7 @@ function CodeEntry({ onDone }: { onDone: () => void }) {
   );
 }
 
-function Settings() {
+export function Settings() {
   const match = useGame((s) => s.match);
   const hpBars = useGame((s) => s.hpBars);
   const showPlans = useGame((s) => s.showPlans);

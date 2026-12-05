@@ -203,7 +203,7 @@ export interface ReplayView {
 /** The live match's Replay while it is recorded, with the position it has reached. */
 export type Recording = Replay & { head: MatchState };
 
-export type Screen = 'game' | 'editor' | 'dev' | 'loadouts' | 'replays' | 'online';
+export type Screen = 'game' | 'landing' | 'editor' | 'dev' | 'loadouts' | 'replays' | 'online';
 
 /** Things outside the store (sound) may want to react to. */
 export type GameSignal =
@@ -324,6 +324,10 @@ interface Store {
   playFromHere: (ai: [boolean, boolean]) => void;
   tickReplay: () => void;
 
+  /** Play a ready-made position (a Lesson): no Replay is kept while the Tutorial runs. */
+  loadLesson: (match: MatchState, label: string) => void;
+  /** The Landing Screen, with an AI-against-AI match playing behind it. */
+  openLanding: () => void;
   /** Online: start the match both players set up (no AI). */
   startOnlineMatch: (match: MatchState, label: string) => void;
   /** Online: the other player's turn, and how long it took them. */
@@ -345,6 +349,31 @@ export interface OnlineHooks {
   canAct: () => boolean;
 }
 let online: OnlineHooks | null = null;
+
+/** Something a person tries on their turn, as the Tutorial sees it. */
+export type Attempt =
+  | { type: 'move'; to: Hex }
+  | { type: 'act'; target: Hex }
+  | { type: 'summon'; kind: string; dir: Dir }
+  | { type: 'pick'; kind: string }
+  | { type: 'end' }
+  | { type: 'undo' };
+
+/** A Lesson in progress (set by src/tutorial): what the person may do, and the enemy's turns. */
+export interface TutorialHooks {
+  /** Whether the person may do this now. */
+  allow: (a: Attempt) => boolean;
+  /** The person did it (once its animation has played). */
+  did: (a: Attempt) => void;
+  /** The enemy may take its turn now (it waits while the Coach is still talking). */
+  enemyMayPlay: () => boolean;
+  /** The enemy's turn: scripted, or the AI's choice. */
+  enemyTurn: (m: MatchState) => TurnAction;
+}
+let tutorial: TutorialHooks | null = null;
+export function setTutorialHooks(h: TutorialHooks | null) {
+  tutorial = h;
+}
 export function setOnlineHooks(h: OnlineHooks | null) {
   online = h;
 }
@@ -553,14 +582,15 @@ export const useGame = create<Store>((set, get) => {
   /** A person's step on their own turn. */
   const personStep = (step: Step) => {
     if (validateStep(get().match, step)) return signal({ type: 'deny' });
+    if (tutorial && !tutorial.allow(step)) return signal({ type: 'deny' });
     const ms = turnMs();
     playStep(step, 1, () => {
       // an Act or Summon ends the turn there and then
-      if (step.type === 'move' || get().match.winner !== null) return;
+      if (step.type === 'move' || get().match.winner !== null) return tutorial?.did(step);
       const u = activeUnit(get().match)!;
       const action: TurnAction = { unitId: u.id, steps: get().turnSteps, facing: u.facing };
       if (online) online.onLocalTurn(action);
-      playEnd(u.facing, 1, undefined, ms ?? undefined);
+      playEnd(u.facing, 1, () => tutorial?.did(step), ms ?? undefined);
     });
   };
 
@@ -582,6 +612,8 @@ export const useGame = create<Store>((set, get) => {
     set({ recording: next });
   };
   const persist = (rec: Recording) => {
+    // the Tutorial's Lessons, and the match behind the Landing Screen, keep no Replay
+    if (tutorial || get().screen === 'landing') return;
     const { head: _head, ...replay } = rec;
     try {
       storeReplay(replay);
@@ -728,8 +760,10 @@ export const useGame = create<Store>((set, get) => {
       const s = get();
       if (s.phase.kind === 'summon') return set({ phase: { kind: 'turn' }, hoverSummon: null });
       if (!canPlay() || !s.turnSteps.length) return;
+      if (tutorial && !tutorial.allow({ type: 'undo' })) return signal({ type: 'deny' });
       // back to where the turn started (its only step can be the move)
       set({ match: s.turnBase, turnSteps: [], phase: phaseFor(s.turnBase), version: s.version + 1 });
+      tutorial?.did({ type: 'undo' });
     },
 
     endTurn: () => {
@@ -737,9 +771,10 @@ export const useGame = create<Store>((set, get) => {
       const s = get();
       const u = activeUnit(s.match)!;
       const action: TurnAction = { unitId: u.id, steps: s.turnSteps, facing: u.facing };
+      if (tutorial && !tutorial.allow({ type: 'end' })) return signal({ type: 'deny' });
       if (online) online.onLocalTurn(action);
       set({ phase: { kind: 'idle' } });
-      playEnd(u.facing);
+      playEnd(u.facing, 1, () => tutorial?.did({ type: 'end' }));
     },
 
     pickSummon: (kind) => {
@@ -747,7 +782,9 @@ export const useGame = create<Store>((set, get) => {
       const { match, phase } = get();
       if (phase.kind === 'summon' && phase.summonKind === kind) return set({ phase: { kind: 'turn' } });
       if (!summonOptions(match).some((o) => o.kind.id === kind && o.ok)) return signal({ type: 'deny' });
+      if (tutorial && !tutorial.allow({ type: 'pick', kind })) return signal({ type: 'deny' });
       set({ phase: { kind: 'summon', summonKind: kind } });
+      tutorial?.did({ type: 'pick', kind });
     },
 
     setFacing: (dir) => {
@@ -794,17 +831,30 @@ export const useGame = create<Store>((set, get) => {
       const { match, aiThinking, anim, paused, replay, busy } = get();
       const u = activeUnit(match);
       if (localSuspended || paused || replay || aiThinking || busy || anim || !u || match.winner !== null || !match.sides[u.side].ai) return;
+      // in a Lesson the enemy waits for the Coach
+      if (tutorial && !tutorial.enemyMayPlay()) return;
       set({ aiThinking: true });
       setTimeout(() => {
         const m = get().match;
         if (m !== match || get().anim || get().paused || get().replay) return set({ aiThinking: false });
-        const action = chooseAction(m);
+        const action = tutorial ? tutorial.enemyTurn(m) : chooseAction(m);
         const think = get().aiThink;
         // the thinking time comes before every move and Command; with none, a short beat first
         playTurn(action, { think: think || undefined, ai: true, done: () => set({ aiThinking: false }) });
       }, get().aiThink ? 0 : 450);
     },
 
+    loadLesson: (match, label) => {
+      if (get().replay) get().exitReplay();
+      set({ match, ...turnReset(match), busy: false, recording: null, paused: false, aiThinking: false, anim: null, inspected: [], phase: phaseFor(match), log: [label], screen: 'game', hoverSummon: null, version: get().version + 1 });
+      signal({ type: 'newMatch' });
+    },
+    openLanding: () => {
+      if (get().replay) get().exitReplay();
+      set({ screen: 'landing', setupOpen: false });
+      // a fresh AI-against-AI match plays behind it (it keeps no Replay)
+      get().startMatch(randomMap(), undefined, { masters: ['random', 'random'], loadouts: ['random', 'random'], ai: [true, true], aiLevels: ['normal', 'normal'] });
+    },
     startOnlineMatch: (match, label) => {
       if (get().replay) get().exitReplay();
       set({ match, ...turnReset(match), busy: false, recording: { ...newReplay(match, activeBalance()), head: match }, paused: false, aiThinking: false, anim: null, inspected: [], phase: phaseFor(match), log: [`${label}: ${match.map.name} — ${formatClock(match.clock)}`], screen: 'game', version: get().version + 1 });

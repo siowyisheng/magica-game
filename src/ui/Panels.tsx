@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { activeUnit, kindOf, type SideId } from '../rules';
 import { onlineSide, summonOptions, useGame } from '../store';
 import { useOnline } from '../online/session';
+import { useUiFocus } from '../tutorial/tutorial';
 import { InfoContent } from './HoverCard';
 import { LoadoutGrid } from './Hud';
 
@@ -241,6 +242,7 @@ export function SummonPanel() {
   const phase = useGame((s) => s.phase);
   const pickSummon = useGame((s) => s.pickSummon);
   useGame((s) => s.replay);
+  const focus = useUiFocus('summon');
   const planning = useOnline((s) => s.stage === 'planning');
   const paused = useGame((s) => s.paused);
   const side = viewerSide();
@@ -251,7 +253,7 @@ export function SummonPanel() {
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
   const active = myMaster && ok.size > 0 && !paused;
   return (
-    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.22, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
+    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.22, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className={`summon-float ${focus ? 'tut-focus' : ''}`}>
       <LoadoutGrid side={side} onPick={active ? pickSummon : undefined} canPick={(id) => ok.has(id)} picked={phase.kind === 'summon' ? phase.summonKind : null} />
     </FloatPanel>
   );
@@ -270,6 +272,7 @@ export function EndTurnButton() {
   const paused = useGame((s) => s.paused);
   useGame((s) => s.replay);
   useOnline((s) => s.stage);
+  const focus = useUiFocus('endTurn');
   const side = viewerSide();
   if (side === null || match.winner !== null) return null;
   const mine = phase.kind !== 'idle' || (!!anim && activeUnit(match)?.side === side && !match.sides[side].ai && !busy);
@@ -283,7 +286,7 @@ export function EndTurnButton() {
     );
   return (
     <div className="end-turn-wrap">
-      <button className="end-turn active" disabled={!!anim || busy || paused} onClick={() => endTurn()} title="End this Unit's turn (Space)">
+      <button className={`end-turn active ${focus ? 'tut-focus' : ''}`} disabled={!!anim || busy || paused} onClick={() => endTurn()} title="End this Unit's turn (Space)">
         END TURN <span className="key">Space</span>
       </button>
     </div>
