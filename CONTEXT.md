@@ -49,6 +49,30 @@ One scripted practice match of the Tutorial, teaching a few related rules. It ma
 The friendly voice of the Tutorial, a Familiar shown beside its speech panel, who tells the player what to try next and explains what just happened.
 _Avoid_: Narrator, tutor, helper
 
+## Campaign
+
+**Campaign**:
+A single-player series of 30 Battles against the AI, played in order: winning a Battle unlocks the next, and any won Battle can be played again. Progress is kept in the browser.
+_Avoid_: Story mode, career
+
+**Battle**:
+One match of the Campaign, on its own hand-built map, which is usually unfair on purpose: different ground and spawn spots for each Side, and in later Battles the enemy controlling a Magic Stone or two at the start, or having Familiars already on the map; either Side may start with extra Mana. The Battle fixes everything about the enemy (Master, Loadout, Signature, AI difficulty), and the enemy's Loadout holds only Familiars from the player's Collection at that point plus the Battle's Featured Familiar; the player brings any Master and their Campaign Loadout. It has a name and a short briefing given by the Coach, and it is won only by killing the enemy Master; losing the player's Master, or reaching the Time Limit, loses it.
+_Avoid_: Level (that word belongs to the AI's difficulty), stage, mission
+
+**Collection**:
+The Familiars a player has unlocked in the Campaign. It starts with 10 (every Grade 1 and Grade 3 Familiar, and two of Grade 6), and winning a Battle for the first time adds that Battle's Featured Familiar, so it holds all 40 after Battle 30. It limits only the Campaign Loadout; everywhere else every Familiar can be used.
+
+**Campaign Loadout**:
+The Loadout a player takes into a Battle, chosen from their Collection: the whole Collection while it holds 20 or fewer, and exactly 20 of it after that. Like any Loadout it has one Signature.
+
+**Featured Familiar**:
+The one Familiar the enemy has in a Battle that the player hasn't unlocked yet (unless the Battle is being replayed). The enemy summons it first, as soon as it can afford it, unless its Master is in danger; winning the Battle adds it to the player's Collection.
+_Avoid_: Bonus Familiar, new unit
+
+**World Map**:
+The Campaign's fantasy map, on which each Battle is a place joined to the next by a road; won Battles are marked, the next one is open, and the rest are locked.
+_Avoid_: Level select, overworld
+
 ## Online play
 
 **Online Match**:

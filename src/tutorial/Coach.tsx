@@ -6,6 +6,7 @@ import { AnimatedSprite } from '../ui/AnimatedSprite';
 import { useGame } from '../store';
 import { LESSONS } from './lessons';
 import { useTutorial } from './tutorial';
+import { useCampaign } from '../campaign/campaign';
 
 /** The Coach's speech panel, shown while a Lesson runs. */
 export function CoachPanel() {
@@ -83,6 +84,16 @@ function LessonComplete() {
           <button className="primary" onClick={proceed} autoFocus>
             {sequence && !last ? `Next: ${LESSONS[lesson + 1].title}` : 'Done'}
           </button>
+          {sequence && last && (
+            <button
+              onClick={() => {
+                proceed();
+                useCampaign.getState().open();
+              }}
+            >
+              Start the Campaign
+            </button>
+          )}
           {!sequence && (
             <button onClick={leave} data-escape>
               Lessons

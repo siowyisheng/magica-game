@@ -12,6 +12,7 @@ import { FeedbackDialog } from './Feedback';
 import { TransportIcon } from './Transport';
 import { confirmAsk } from './Confirm';
 import { useTutorial } from '../tutorial/tutorial';
+import { activeBattle, useCampaign } from '../campaign/campaign';
 
 const DEV_KEY = 'magica.dev';
 
@@ -45,6 +46,26 @@ async function openTutorial() {
   const playing = s.match.winner === null && !s.replay && !s.match.sides.every((x) => x.ai);
   if (playing && useTutorial.getState().lesson === null && !(await confirmAsk('Leave this match for the Tutorial?', 'Leave'))) return;
   useTutorial.getState().leave();
+}
+
+/** The same match again; in the Campaign, the same Battle (with its own start: Stones, Mana, guards). */
+function rematch() {
+  const c = useCampaign.getState();
+  const battle = activeBattle() ?? c.result?.battle ?? null;
+  if (battle !== null) return c.play(battle);
+  useGame.getState().newMatch();
+}
+
+/** The Campaign's World Map (leaving a match or Battle being played asks first). */
+async function openCampaign() {
+  const s = useGame.getState();
+  const playing = s.match.winner === null && !s.replay && !s.match.sides.every((x) => x.ai);
+  const battle = activeBattle();
+  if (playing && useTutorial.getState().lesson === null) {
+    const ask = battle !== null ? 'Leave this Battle for the World Map? You can fight it again from there.' : 'Leave this match for the Campaign?';
+    if (!(await confirmAsk(ask, 'Leave'))) return;
+  }
+  useCampaign.getState().toMap();
 }
 
 function openEditor() {
@@ -129,7 +150,7 @@ export function BottomMenu() {
                 <button className="menu-btn" onClick={() => g().setSetupOpen(true)}>
                   New Match
                 </button>
-                <button className="menu-btn" onClick={() => g().newMatch()} title="The same map, Masters and Loadouts again">
+                <button className="menu-btn" onClick={rematch} title="The same map, Masters and Loadouts again">
                   Rematch
                 </button>
               </div>
@@ -145,9 +166,14 @@ export function BottomMenu() {
                 Watch Replay
               </button>
               {!online && (
-                <button className="menu-btn" onClick={openTutorial} title="Short Lessons that teach the game">
-                  Tutorial
-                </button>
+                <div className="menu-row">
+                  <button className="menu-btn" onClick={openCampaign} title="30 Battles against the AI, on the World Map">
+                    Campaign
+                  </button>
+                  <button className="menu-btn" onClick={openTutorial} title="Short Lessons that teach the game">
+                    Tutorial
+                  </button>
+                </div>
               )}
             </div>
             {dev && (
@@ -266,6 +292,8 @@ export function Settings() {
       </label>
       <div className="set-head">Sound</div>
       <SoundOptions />
+      <div className="set-head">Campaign</div>
+      <ResetCampaign />
       <div className="set-head">Controls</div>
       <dl className="keys">
         {CONTROLS.map(([k, what]) => (
@@ -291,6 +319,23 @@ const CONTROLS: [string, string][] = [
   ['P', 'Pause'],
   ['M', 'Menu'],
 ];
+
+function ResetCampaign() {
+  const won = useCampaign((s) => s.progress.won.length);
+  return (
+    <div className="set-row">
+      <span className="muted">{won} of 30 Battles won</span>
+      <button
+        disabled={won === 0 && !useCampaign.getState().progress.picks}
+        onClick={async () => {
+          if (await confirmAsk('Reset the Campaign? Every Battle will be locked again, and your Collection goes back to its first 10 Familiars.', 'Reset', true)) useCampaign.getState().reset();
+        }}
+      >
+        Reset Campaign
+      </button>
+    </div>
+  );
+}
 
 function SoundOptions() {
   const { music, sfx, muted, track, setMusic, setSfx, toggleMute, skipTrack } = useAudio();
