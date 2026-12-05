@@ -570,11 +570,11 @@ export const BATTLES: Battle[] = [
   },
   {
     name: "The Satyr's Cinders",
-    brief: "The Satyr is the fastest Master alive, and he's had time to stockpile Mana. Don't chase him. Take his Stones instead.",
+    brief: "The Satyr is the fastest Master alive, and he's been stockpiling Mana. Don't chase him. Hold your Stone and take his.",
     master: 'satyr',
     signature: 'wolf',
     clock: 900,
-    enemyMana: 25,
+    enemyMana: 10,
     map: [
       '_ _ . . . . . . . . . . . . . . . . . _',
       ' _ . . . S . . . . . . . . . . . . 2 . _',
@@ -588,7 +588,7 @@ export const BATTLES: Battle[] = [
       ' . . . . . . . . ^ ^ . . . . . . . . . .',
       '. . . . . , . . . . . . . . , , . . . .',
       ' . . . . . . . . . - - . . . . . . . . .',
-      '. . . . S . . . - ~ ~ - . . . . . S . .',
+      '. . . . G . . . - ~ ~ - . . . . . S . .',
       ' . . 1 . . . . - ~ w ~ - . . . . . . _ _',
       '_ _ . . . . . . - - - . . . . . . . _ _',
     ],
