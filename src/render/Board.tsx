@@ -1163,15 +1163,18 @@ function UnitView({
     if (arrow.current) arrow.current.position.y = 0.03 + down;
     if (ring.current) ring.current.position.y = 0.04 + down;
     if (shadow.current && shadowMat.current) {
-      const ground = groundY;
-      const alt = g.position.y - ground;
-      // a soft shadow under every Unit, on the ground; smaller and fainter the higher it flies
+      // the shadow follows the body: under it as it lunges, leaps or shakes, on whatever
+      // ground is below that point (a neighbouring hex can be higher or lower)
+      const ground = topY(match, worldToHex(g.position.x + offset.x, g.position.z + offset.z));
+      const alt = g.position.y + offset.y - ground;
+      // a soft shadow under every Unit, on the ground; smaller and fainter the higher it is
       shadow.current.visible = !ghost;
       if (shadow.current.visible) {
         const up = Math.max(0, alt);
-        shadow.current.position.set(0, ground - g.position.y + 0.04, 0);
+        shadow.current.position.set(offset.x, ground - g.position.y + 0.04, offset.z);
         const sc = Math.max(0.45, 1 - up * 0.25);
-        shadow.current.scale.set(sc, 1, sc * 0.8);
+        // spreads with a squash, narrows with a stretch
+        shadow.current.scale.set(sc * sx, 1, sc * 0.8 * Math.min(1.2, sx));
         shadowMat.current.opacity = Math.max(0.12, 0.38 - up * 0.12) * (1 - fade);
       }
     }
