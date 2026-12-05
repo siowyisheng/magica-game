@@ -470,7 +470,7 @@ export const BATTLES: Battle[] = [
   },
   {
     name: 'Valkyr Heights',
-    brief: "The Valkyr holds the heights, and climbing in under her spears is costly. Bring flyers, or come at her from two sides at once.",
+    brief: "The Valkyr holds the heights, and climbing in under her spears is costly. You hold one Stone below. Build up, then come at her from two sides at once.",
     master: 'valkyr',
     signature: 'angel',
     clock: 660,
@@ -484,7 +484,7 @@ export const BATTLES: Battle[] = [
       '. . . . S . . . . . . . . . . S . . .',
       ' . . . . . . . ^ ^ . . . . . . . . . .',
       '. . . . . . . ^ h ^ . . . . . . . . .',
-      ' . S . . . . . ^ ^ . . . . - - . . . .',
+      ' . G . . . . . ^ ^ . . . . - - . . . .',
       '. . . . . . . . . . . . . - ~ ~ - . .',
       ' . . . . , , . . . . . . - ~ w ~ - . .',
       '. . . . . . . . . . . . . - - - . . .',
@@ -625,7 +625,7 @@ export const BATTLES: Battle[] = [
     master: 'efreet',
     signature: 'griffin',
     clock: 780,
-    enemyMana: 20,
+    enemyMana: 5,
     garrison: { a: 'newt' },
     map: [
       '_ _ . . . . . . . . . . . . . . . . . _',
