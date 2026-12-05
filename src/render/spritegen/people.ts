@@ -1,7 +1,7 @@
 // Helpers for humanoid heads: hair and faces.
 
-import { type Model, type Pose, type V3, add } from './model';
-import { eyes, flick, mouthAt } from './kit';
+import { type Model, type Mood, type MouthStyle, type Pose, type V3, add } from './model';
+import { eyes, flick, mouthAt, onSphere } from './kit';
 
 /** Short hair: a cap over the skull and a fringe. */
 export function hairCap(m: Model, hc: V3, r: number, mat = 'hair', fringe = true) {
@@ -22,8 +22,15 @@ export function longHair(m: Model, hc: V3, r: number, p: Pose, mat = 'hair', len
   return g;
 }
 
-/** A standard face: anime eyes and a small mouth. */
-export function face(m: Model, hc: V3, r: number, iris = 'iris', pitch = -0.18) {
-  eyes(m, hc, r, 'anime', iris, 0.4, pitch);
-  mouthAt(m, hc, r, -0.55);
+const MOUTH_FOR: Record<Mood, MouthStyle> = { calm: 'line', fierce: 'line', smug: 'smirk', sad: 'frown', surprised: 'shout', happy: 'smile' };
+
+/**
+ * A face: anime eyes under brows set by the mood, a hint of a nose and a mouth
+ * shaped by the mood (or `mouth`, to override it).
+ */
+export function face(m: Model, hc: V3, r: number, iris = 'iris', pitch = -0.18, mood: Mood = 'calm', mouth?: MouthStyle, brow = 'hair') {
+  eyes(m, hc, r, 'anime', iris, 0.4, pitch, mood, brow);
+  const [np, nn] = onSphere(hc, r, 0, pitch - 0.22);
+  m.mouth(np, nn, 'nose');
+  mouthAt(m, hc, r, -0.55, 'mouth', 0, mouth ?? MOUTH_FOR[mood]);
 }

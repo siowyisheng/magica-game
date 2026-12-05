@@ -36,15 +36,24 @@ export interface Poly {
 export type Part = Sphere | Ellipsoid | Poly;
 
 export type EyeStyle = 'anime' | 'beast' | 'slit' | 'glow' | 'dot';
+/** A face's expression: sets the brows over the eyes and the mouth's shape. */
+export type Mood = 'calm' | 'fierce' | 'smug' | 'sad' | 'surprised' | 'happy';
+export type MouthStyle = 'line' | 'smile' | 'grin' | 'smirk' | 'frown' | 'shout' | 'snarl';
 
 export interface Decal {
-  kind: 'eye' | 'mouth' | 'fang' | 'blush';
+  kind: 'eye' | 'mouth' | 'fang' | 'blush' | 'nose';
   p: V3;
   /** Outward surface normal at p. */
   n: V3;
   style?: EyeStyle;
   /** Iris / glow colour key. */
   color?: Mat;
+  /** Eyes: draw brows for this expression (high-resolution sprites). */
+  mood?: Mood;
+  /** Brow colour key (default ink). */
+  brow?: Mat;
+  /** Mouths: the shape drawn on high-resolution sprites. */
+  mstyle?: MouthStyle;
 }
 
 export interface Pose {
@@ -114,11 +123,11 @@ export class Model {
     return g;
   }
 
-  eye(p: V3, n: V3, style: EyeStyle, color: Mat = 'iris'): void {
-    this.decals.push({ kind: 'eye', p, n: norm3(n), style, color });
+  eye(p: V3, n: V3, style: EyeStyle, color: Mat = 'iris', mood?: Mood, brow?: Mat): void {
+    this.decals.push({ kind: 'eye', p, n: norm3(n), style, color, mood, brow });
   }
 
-  mouth(p: V3, n: V3, kind: 'mouth' | 'fang' | 'blush' = 'mouth'): void {
-    this.decals.push({ kind, p, n: norm3(n) });
+  mouth(p: V3, n: V3, kind: 'mouth' | 'fang' | 'blush' | 'nose' = 'mouth', mstyle?: MouthStyle): void {
+    this.decals.push({ kind, p, n: norm3(n), mstyle });
   }
 }

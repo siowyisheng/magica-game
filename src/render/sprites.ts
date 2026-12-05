@@ -75,9 +75,15 @@ export function facingForHeading(heading: number): number {
   return best;
 }
 
-/** The board renders at pixel size 1: one sprite texel per screen pixel at the default zoom. */
+/** The board renders at pixel size 1. */
 const pixelSize = 1;
 const DEFAULT_ZOOM = 38;
+/**
+ * Sprite detail: texels per screen pixel at the default zoom. Drawn at twice the
+ * screen's density, sprites are smoothed down at the default zoom and stay crisp
+ * (nearest-neighbour) when zoomed in.
+ */
+export const SPRITE_RES = 2;
 
 /** World size (square) of a kind's sprite. */
 export function spriteWorldSize(kindId: string): number {
@@ -108,7 +114,7 @@ export function spriteTopHeight(kindId: string): number {
 }
 
 function texelSize(kindId: string, ps: number): number {
-  return Math.max(16, Math.round((spriteWorldSize(kindId) * DEFAULT_ZOOM) / ps));
+  return Math.max(16, Math.round((spriteWorldSize(kindId) * DEFAULT_ZOOM * SPRITE_RES) / ps));
 }
 
 const baseCache = new Map<string, HTMLCanvasElement>();
@@ -157,7 +163,8 @@ function texOf(cv: HTMLCanvasElement): THREE.Texture {
   if (!t) {
     t = new THREE.CanvasTexture(cv);
     t.magFilter = THREE.NearestFilter;
-    t.minFilter = THREE.NearestFilter;
+    // smoothed when shrunk (at the default zoom a texel is half a screen pixel)
+    t.minFilter = THREE.LinearMipmapLinearFilter;
     t.colorSpace = THREE.SRGBColorSpace;
     texCache.set(cv, t);
   }
@@ -223,7 +230,9 @@ export function unitFrameUrl(kindId: string, side: SideId, frame: IdleFrame, fac
   cv.width = boxW;
   cv.height = boxH;
   const ctx = cv.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
+  // whole-number enlargements stay crisp; reductions of the detailed sprite are smoothed
+  ctx.imageSmoothingEnabled = k < 1;
+  ctx.imageSmoothingQuality = 'high';
   const src = baseCanvas(kindId, side, view, frame, ps);
   const w = (b.x1 - b.x0 + 1) * k;
   const h = (b.y1 - b.y0 + 1) * k;
@@ -323,7 +332,8 @@ export function unitOutlineTexture(kindId: string, side: SideId, frame: IdleFram
       if (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) ctx.fillRect(x, y, 1, 1);
     }
   const t = new THREE.CanvasTexture(cv);
-  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.magFilter = THREE.NearestFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
   t.colorSpace = THREE.SRGBColorSpace;
   outlineCache.set(src, t);
   return t;

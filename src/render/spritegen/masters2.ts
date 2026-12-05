@@ -49,7 +49,7 @@ S.magus = {
     const { hc, r, waistY, lift } = f;
     m.ell([0, waistY + 0.03, 0.0], [0.068, 0.018, 0.055], 'gold');
     m.poly([[-0.1, waistY + 0.17 + lift, -0.05], [0.1, waistY + 0.17 + lift, -0.05], [0.15, 0.03, -0.12], [0, 0.01, -0.14], [-0.15, 0.03, -0.12]], 'side2');
-    eyes(m, hc, r, 'anime', 'iris', 0.4, -0.12);
+    eyes(m, hc, r, 'anime', 'iris', 0.4, -0.12, 'calm', 'hair');
     m.ell(add(hc, [0, 0.03, 0.1]), [0.08, 0.015, 0.03], 'hair'); // brows
     // long beard
     const beard = m.group();
@@ -138,7 +138,7 @@ S.lich = {
       m.spike([Math.sin(a) * 0.12, 0.04, Math.cos(a) * 0.1], [Math.sin(a) * 0.15, -0.0, Math.cos(a) * 0.12], 0.02, 'side');
     }
     // skull: glowing sockets, no nose, a toothy grin
-    eyes(m, hc, r, 'glow', 'iris', 0.38, -0.12);
+    eyes(m, hc, r, 'glow', 'iris', 0.38, -0.12, 'fierce');
     mouthAt(m, hc, r, -0.55, 'fang', 0.04);
     mouthAt(m, hc, r, -0.55, 'fang', -0.04);
     // jagged crown
@@ -181,7 +181,7 @@ S.witch = {
     const { hc, r, waistY, lift } = f;
     // legs dangling to one side
     both((s) => m.tube([[s * 0.04, by, 0.03], [0.07 + s * 0.02, by - 0.08, 0.08], [0.08 + s * 0.02, by - 0.14, 0.1]], [0.026, 0.022, 0.02], 'dark'));
-    face(m, hc, r);
+    face(m, hc, r, 'iris', -0.18, 'smug', 'smirk');
     longHair(m, hc, r, p, 'hair', 0.24, 2, 0);
     // tall crooked hat
     const hat = m.group();
@@ -223,8 +223,8 @@ S.warlock = {
       for (let k = 0; k < 5; k++) pts.push([s * 0.04 + s * k * 0.035 + flick(p, i * 5 + k, 0.015), waistY + 0.15 + lift - k * 0.06 + Math.abs(s) * k * 0.01, -0.08 - k * 0.04]);
       m.tube(pts, [0.03, 0.027, 0.022, 0.015, 0.006], 'dark');
     }
-    eyes(m, hc, r, 'glow', 'iris', 0.4, -0.15);
-    mouthAt(m, hc, r, -0.55);
+    eyes(m, hc, r, 'glow', 'iris', 0.4, -0.15, 'fierce', 'hair');
+    mouthAt(m, hc, r, -0.55, 'mouth', 0, 'smirk');
     // deep hood
     const hood = m.group();
     m.ell(add(hc, [0, 0.03, -0.035]), [r * 1.25, r * 1.15, r * 1.1], 'side2', [0.15, 0, 0], hood);
@@ -264,7 +264,7 @@ S.seraph = {
         membrane(m, root, [add(root, [s * 0.1, dy + 0.06 + up, -0.03]), add(root, [s * 0.24, dy + up, -0.05]), add(root, [s * 0.2, dy - 0.07 + up, -0.04]), add(root, [s * 0.08, dy * 0.4 - 0.04, -0.02])], k === 1 ? 'white' : 'cloud');
       }
     });
-    face(m, hc, r);
+    face(m, hc, r, 'iris', -0.18, 'calm', 'line');
     longHair(m, hc, r, p, 'hair', 0.24, 3);
     // signature: halo of small suns
     for (let i = 0; i < 7; i++) {
@@ -295,7 +295,8 @@ S.banshee = {
     });
     const { hc, r, waistY, lift } = f;
     wispHem(m, p, hover + 0.1, 'side2', 0.13);
-    eyes(m, hc, r, 'glow', 'iris', 0.4, -0.15);
+    eyes(m, hc, r, 'glow', 'iris', 0.4, -0.15, 'sad', 'hair');
+    mouthAt(m, hc, r, -0.55, 'mouth', 0, 'shout');
     m.mouth(add(hc, [0, -0.06, r * 0.9]), [0, -0.3, 1], 'fang');
     // signature: hair streaming up and back as if in a gale
     const hair = hairCap(m, hc, r, 'hair', false);
@@ -337,7 +338,8 @@ S.vampire = {
     m.poly([[-0.17, 0.03, -0.13], [0.17, 0.03, -0.13], [0.15, 0.06, -0.1], [-0.15, 0.06, -0.1]], 'red');
     // signature: bat-wing collar
     both((s) => membrane(m, [s * 0.03, waistY + 0.18 + lift, -0.04], [[s * 0.13, waistY + 0.38 + lift, -0.06], [s * 0.17, waistY + 0.3 + lift, -0.06], [s * 0.2, waistY + 0.24 + lift, -0.05], [s * 0.1, waistY + 0.18 + lift, -0.04]], 'side2'));
-    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18);
+    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18, 'smug', 'hair');
+    mouthAt(m, hc, r, -0.55, 'mouth', 0, 'smirk');
     mouthAt(m, hc, r, -0.55, 'fang', 0.03);
     // slicked hair with a widow's peak
     const hair = m.group();
@@ -375,7 +377,7 @@ S.regent = {
     m.poly([[-0.11, waistY + 0.17 + lift, -0.05], [0.11, waistY + 0.17 + lift, -0.05], [0.16, 0.02, -0.13], [-0.16, 0.02, -0.13]], 'red');
     m.ell([0, waistY + 0.19 + lift, -0.01], [0.12, 0.035, 0.08], 'ermine');
     for (let i = 0; i < 4; i++) m.ell([-0.08 + i * 0.055, waistY + 0.2 + lift, 0.06 - Math.abs(i - 1.5) * 0.02], [0.007, 0.012, 0.005], 'dark');
-    face(m, hc, r);
+    face(m, hc, r, 'iris', -0.18, 'smug', 'line');
     hairCap(m, hc, r);
     // oversized crown slipping over one ear
     const crown = m.group();
@@ -419,7 +421,7 @@ S.herald = {
     const { hc, r, waistY, lift } = f;
     m.ell([0, waistY - 0.02, 0], [0.075, 0.06, 0.06], 'side');
     m.ell([0, waistY + 0.02, 0], [0.07, 0.016, 0.058], 'gold');
-    face(m, hc, r);
+    face(m, hc, r, 'iris', -0.18, 'smug', 'smirk');
     const hair = hairCap(m, hc, r);
     m.tube([add(hc, [-0.04, 0.02, -0.1]), add(hc, [-0.14, 0.0, -0.12]), add(hc, [-0.2, 0.03, -0.1])], [0.04, 0.025, 0.008], 'hair', hair);
     m.ell(add(hc, [0, 0.08, -0.01]), [r * 0.95, r * 0.45, r * 0.9], 'side2', [-0.2, 0, 0.15]);
@@ -465,7 +467,7 @@ S.satyr = {
     });
     m.ell([0, waistY - 0.01, 0], [0.08, 0.04, 0.065], 'fur');
     m.tube([[-0.07, waistY + 0.18 + lift, 0.06], [0.07, waistY + 0.03, 0.065]], [0.014, 0.014], 'side'); // sash
-    face(m, hc, r, 'iris', -0.16);
+    face(m, hc, r, 'iris', -0.16, 'smug', 'smirk');
     hairCap(m, hc, r);
     both((s) => {
       m.tube([add(hc, [s * 0.06, 0.08, -0.02]), add(hc, [s * 0.13, 0.13, -0.07]), add(hc, [s * 0.15, 0.06, -0.08]), add(hc, [s * 0.12, 0.03, -0.04])], [0.022, 0.018, 0.012, 0.006], 'bone');
@@ -509,7 +511,7 @@ S.sylph = {
         m.ell([(root[0] + tip[0]) / 2, (root[1] + tip[1]) / 2, (root[2] + tip[2]) / 2], [len * 0.52, 0.035, 0.005], 'wing*', [0, 0, Math.atan2(tip[1] - root[1], tip[0] - root[0])]);
       }
     });
-    face(m, hc, r);
+    face(m, hc, r, 'iris', -0.18, 'smug', 'line');
     longHair(m, hc, r, p, 'hair', 0.18, 2, 0.06);
     // ribbons floating up
     for (let k = 0; k < 3; k++) {
@@ -544,8 +546,8 @@ S.naga = {
     m.ell(add(hc, [0, 0.0, -0.08]), [0.2, 0.22, 0.03], 'side', [0.1, 0, 0], hood);
     m.ell(add(hc, [0, 0.0, -0.065]), [0.15, 0.17, 0.02], 'belly', [0.1, 0, 0], hood);
     both((s) => m.ell(add(hc, [s * 0.09, 0.05, -0.05]), [0.025, 0.02, 0.005], 'accent'));
-    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18);
-    mouthAt(m, hc, r, -0.55);
+    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18, 'fierce', 'hair');
+    mouthAt(m, hc, r, -0.55, 'mouth', 0, 'snarl');
     hairCap(m, hc, r);
     // trident
     const hand: V3 = [0.17, waistY + 0.04 + lift, 0.14];
@@ -574,7 +576,7 @@ S.lamia = {
     const tail = serpentTail(m, p, waistY, 'scale', 'belly', 0.075);
     for (let i = 3; i < tail.length; i += 2) m.ball(add(tail[i], [0, 0.035, 0]), 0.01, 'accent*'); // jewels on the scales
     m.ell([0, waistY + 0.01, 0], [0.07, 0.02, 0.06], 'gold');
-    face(m, hc, r, 'iris', -0.18);
+    face(m, hc, r, 'iris', -0.18, 'smug', 'line');
     longHair(m, hc, r, p, 'hair', 0.32, 3);
     m.ball(add(hc, [0, 0.08, r * 0.9]), 0.014, 'accent*'); // circlet gem
     m.ell(add(hc, [0, 0.07, 0.0]), [r * 1.02, 0.012, r * 0.96], 'gold', [-0.2, 0, 0]);
@@ -609,7 +611,7 @@ S.selkie = {
     // seal-skin cloak down the back, with flippers at the hem
     m.poly([[-0.1, waistY + 0.17 + lift, -0.06], [0.1, waistY + 0.17 + lift, -0.06], [0.15, 0.03, -0.13], [-0.15, 0.03, -0.13]], 'seal');
     both((s) => m.ell([s * 0.12, 0.04, -0.12], [0.045, 0.02, 0.06], 'seal', [0, s * 0.6, 0]));
-    face(m, hc, r);
+    face(m, hc, r, 'iris', -0.18, 'calm', 'line');
     longHair(m, hc, r, p, 'hair', 0.22, 2);
     // signature: seal-head hood
     const hood = m.group();
@@ -650,7 +652,7 @@ S.hermit = {
     const { hc, r, waistY, lift } = f;
     m.ell([-0.04, waistY + 0.08, 0.07], [0.03, 0.03, 0.01], 'side2'); // patch
     m.ell([0, waistY + 0.03, 0], [0.07, 0.018, 0.058], 'wood');
-    eyes(m, hc, r, 'anime', 'iris', 0.4, -0.12);
+    eyes(m, hc, r, 'anime', 'iris', 0.4, -0.12, 'calm', 'hair');
     m.ball(add(hc, [0, -0.02, r * 0.95]), 0.022, 'skin');
     const beard = m.group();
     m.ell(add(hc, [0, -0.07, 0.06]), [0.085, 0.07, 0.06], 'hair', [0, 0, 0], beard);
