@@ -1,3 +1,4 @@
+import { useUiFocus } from '../tutorial/tutorial';
 import { compareTurnOrder, formatClock, isSignature, kindOf, timeOfDay, turnDelay, type SideId } from '../rules';
 import { previewDelay, useGame } from '../store';
 import { unitIconUrl } from '../render/sprites';
@@ -29,6 +30,7 @@ export function Timeline() {
   const hoverSummon = useGame((s) => s.hoverSummon);
   const hoverUnitId = useGame((s) => s.hoverUnitId);
   const setHoverUnit = useGame((s) => s.setHoverUnit);
+  const focus = useUiFocus('timeline');
 
   const active = match.activeUnitId;
   const activeUnit = match.units.find((u) => u.id === active);
@@ -86,7 +88,7 @@ export function Timeline() {
   }
 
   return (
-    <div className="timeline" style={{ width: SLOT * rows.length + 16 }}>
+    <div className={`timeline ${focus ? 'tut-focus' : ''}`} style={{ width: SLOT * rows.length + 16 }}>
       {hours.map((h) => (
         <div key={`h${h.key}`} className="tl-hour" style={{ left: 8 + h.index * SLOT - 4 }}>
           <span>{formatClock(h.key * 60).slice(0, 2)}</span>

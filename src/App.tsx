@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Board } from './render/Board';
 import { Timeline } from './ui/Timeline';
 import { EndTurnButton, InfoPanel, SummonPanel } from './ui/Panels';
@@ -16,6 +16,9 @@ import { ReplaysScreen } from './ui/ReplaysScreen';
 import { OnlineScreen, joinCodeFromUrl } from './ui/OnlineScreen';
 import { OnlinePanel } from './ui/OnlinePanel';
 import { useOnline } from './online/session';
+import { LandingScreen } from './ui/Landing';
+import { CoachPanel } from './tutorial/Coach';
+import { useTutorial } from './tutorial/tutorial';
 
 function GameOver() {
   const match = useGame((s) => s.match);
@@ -23,8 +26,9 @@ function GameOver() {
   const watching = useGame((s) => s.replay !== null);
   const recordingId = useGame((s) => s.recording?.id);
   const online = useOnline((s) => s.stage !== null);
-  // an Online Match shows its result with its clocks
-  if (match.winner === null || watching || online) return null;
+  const lesson = useTutorial((s) => s.lesson !== null);
+  // an Online Match shows its result with its clocks; a Lesson, its Lesson complete card
+  if (match.winner === null || watching || online || lesson) return null;
   const won = match.winner === 'draw' ? null : match.winner;
   const masterName = (side: 0 | 1) => {
     const live = match.units.find((u) => u.side === side && kindOf(u).isMaster);
@@ -66,13 +70,19 @@ export function App() {
   const replay = useGame((s) => s.replay);
   const anim = useGame((s) => s.anim);
   useEffect(() => {
-    if (screen !== 'game') return;
+    if (screen !== 'game' && screen !== 'landing') return;
     tickAi();
     useGame.getState().tickReplay();
   }, [version, match, tickAi, screen, paused, replay?.playing, replay?.index, anim]);
-  // a shared link (?join=ABC123) opens the Online screen with the Game ID filled in
+  // the first screen: a shared link (?join=ABC123) opens the Online screen with the Game ID
+  // filled in; a first visit starts the Tutorial; otherwise the Landing Screen
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (joinCodeFromUrl()) useGame.getState().setScreen('online');
+    setReady(true);
+    if (joinCodeFromUrl()) return useGame.getState().setScreen('online');
+    const t = useTutorial.getState();
+    if (!t.progress.seen) return t.start(0, true);
+    useGame.getState().openLanding();
   }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -107,6 +117,19 @@ export function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  if (!ready) return null;
+  if (screen === 'landing')
+    return (
+      <div className="app">
+        <div className="main">
+          <div className="board landing-board">
+            <Board />
+          </div>
+          <LandingScreen />
+        </div>
+        <MatchSetupDialog />
+      </div>
+    );
   if (screen === 'editor') return <MapEditor />;
   if (screen === 'replays') return <ReplaysScreen />;
   if (screen === 'online') return <OnlineScreen />;
@@ -140,6 +163,7 @@ export function App() {
           <SummonPanel />
           <EndTurnButton />
           <BottomMenu />
+          <CoachPanel />
         </div>
       </div>
       <MatchSetupDialog />

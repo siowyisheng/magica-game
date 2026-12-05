@@ -32,6 +32,23 @@ A match started in one step: you play Green against the AI (Normal) on a Random 
 **Pause**:
 Stopping a match in place: no turn starts and no Command can be given until it is resumed. The map can still be looked at and Units inspected. In an Online Match either player may Pause (3 times each per match) and either may resume; a Pause ends by itself after 2 minutes, and the Time Bank and Turn Timer stop while it lasts.
 
+## Learning the game
+
+**Landing Screen**:
+The screen the site opens on (after the Tutorial, on a first visit): the title, a Play button that starts a New Random, and the way into the Tutorial, Play Online, Loadouts, Replays and Settings. An AI-against-AI match plays, dimmed, behind it. A shared join link skips it and opens Play Online.
+_Avoid_: Title screen, home, main menu
+
+**Tutorial**:
+A short series of Lessons that teaches the rules a player needs to play. It starts by itself on a player's first visit, with a small Skip link; finishing or skipping it marks the first visit done, and leads to the Landing Screen. On a first visit its Lessons run in order, with a short card between them; later, the Landing Screen lists the Lessons, ticking off those finished, and any can be played again. The only place the match screen gives instructions.
+_Avoid_: Onboarding, intro, guide
+
+**Lesson**:
+One scripted practice match of the Tutorial, teaching a few related rules. It may start from any position (a midgame board, say), on a small hand-built map, against an opponent whose moves are scripted rather than chosen by the AI. It is a run of **Steps**: the Coach asks for one thing, and only that thing can be done (Undo aside), then explains what happened. Its last Step is a short goal played freely against a harmless AI. A Lesson can't be lost, and can be restarted at any time.
+
+**Coach**:
+The friendly voice of the Tutorial, a Familiar shown beside its speech panel, who tells the player what to try next and explains what just happened.
+_Avoid_: Narrator, tutor, helper
+
 ## Online play
 
 **Online Match**:
@@ -151,7 +168,7 @@ The details of the Unit or Obstacle under the pointer, always on screen; with no
 **Menu**:
 The game's other screens and options (new matches, Play Online, Loadouts, Replays, Feedback, Code, Settings). While a match is being played or watched it is folded into one Menu button in the bottom-right corner (M opens it); once the match is over it lies open.
 
-The match screen carries no instructions: no hint line, no how-to text in the panels. The controls are listed in the Menu's Settings.
+The match screen carries no instructions: no hint line, no how-to text in the panels (except in the Tutorial). The controls are listed in the Menu's Settings.
 
 **Turn Marker**:
 The floating marker over the Unit whose turn it is: gold, under the words YOUR TURN, when a person at this screen plays it; grey for the AI, the online opponent and in Replays.

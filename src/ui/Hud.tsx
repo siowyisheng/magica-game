@@ -31,9 +31,10 @@ import {
 } from '../rules';
 import { onlineSide, summonOptions, useGame } from '../store';
 import { useOnline } from '../online/session';
+import { useUiFocus } from '../tutorial/tutorial';
 import { loadIdentity } from '../online/api';
 import { animElapsed } from '../anim';
-import { ELEMENT_COLORS, SIDE_COLORS, SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
+import { ELEMENT_COLORS, SIDE_COLORS, SIDE_TEXT_COLORS, unitIconUrl, unitPortraitUrl } from '../render/sprites';
 import { ClassIcon, Icon } from './icons';
 import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
@@ -205,6 +206,7 @@ function SideHud({ side }: { side: SideId }) {
   // the Side the Summon panel shows already has its Loadout on screen: its portrait opens nothing
   useGame((s) => s.replay);
   const own = viewerSide() === side;
+  const manaFocus = useUiFocus('mana');
   // the Cost of the Familiar its Master is about to Summon (hovered in the Summon panel, or being placed)
   const phase = useGame((s) => s.phase);
   const hoverSummon = useGame((s) => s.hoverSummon);
@@ -278,7 +280,7 @@ function SideHud({ side }: { side: SideId }) {
             if (!own) setLoadoutOpen((o) => !o);
           }}
         >
-          {portraitKind && <img src={unitIconUrl(portraitKind, side)} alt="" />}
+          {portraitKind && <img src={unitPortraitUrl(portraitKind, side)} alt="" />}
         </div>
         <div className="hud-army" title="Army Value: the total Cost of this Side's Familiars on the map">
           <span className="lbl">ARMY</span>
@@ -297,7 +299,7 @@ function SideHud({ side }: { side: SideId }) {
           />
           <span className="hud-num hp">{hp}</span>
         </div>
-        <div className="hud-mana-wrap">
+        <div className={`hud-mana-wrap ${manaFocus && own ? 'tut-focus' : ''}`}>
           <Bar
             className="mana"
             fill={mana / MANA_MAX}
