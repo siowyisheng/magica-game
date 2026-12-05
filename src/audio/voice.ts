@@ -147,6 +147,17 @@ function sayOne(ctx: Ctx, out: AudioNode, t: number, voice: Voice, s: Syllable) 
     bp.connect(lv).connect(env);
   }
 
+  // a high, small voice (a squeak, a chirp) sits above the vowel resonances: let its tone through directly
+  const high = Math.min(1, Math.max(0, (voice.pitch * Math.max(s.p[0], s.p[1]) - 350) / 700));
+  if (high > 0) {
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 6000;
+    const direct = ctx.createGain();
+    direct.gain.value = high * (voice.source === 'triangle' || voice.source === 'sine' ? 0.12 : 0.08);
+    src.connect(lp).connect(direct).connect(env);
+  }
+
   // the consonant before the vowel
   if (s.c) consonant(ctx, out, t, s.c, voice, g);
   osc.start(t);

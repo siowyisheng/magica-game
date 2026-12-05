@@ -66,7 +66,12 @@ export const STING_INSTRUMENTS: InstrumentId[] = ['harp', 'celesta', 'brass', 'h
 /** Play sampled notes `[midi, start offset s, length s, velocity]` if the instrument is loaded; false if not. */
 function sampled(sampler: Sampler | undefined, id: InstrumentId, out: AudioNode, t: number, notes: [number, number, number, number][]): boolean {
   if (!sampler?.isReady(id)) return false;
-  for (const [midi, at, dur, vel] of notes) sampler.play(id, out, { midi, t: t + at, dur, vel });
+  // stings stack many notes: keep them under the effects' level
+  const g = out.context.createGain();
+  g.gain.value = 0.55;
+  g.connect(out);
+  for (const [midi, at, dur, vel] of notes) sampler.play(id, g, { midi, t: t + at, dur, vel });
+  setTimeout(() => g.disconnect(), (Math.max(...notes.map((n) => n[1] + n[2])) + 4) * 1000 + (t - out.context.currentTime) * 1000);
   return true;
 }
 
@@ -206,19 +211,24 @@ export function playSfx(ctx: Ctx, out: AudioNode, s: Sfx, t: number, sampler?: S
         return;
       }
       // the body of the blow: a sharp transient and a thump, bigger the harder it lands
-      noise(ctx, out, { t, dur: 0.008, gain: 0.12 + 0.08 * hard, filter: 'highpass', freq: 2000, release: 0.02 });
-      drum(ctx, out, t, s.magic ? 75 : 58, 0.18 + 0.25 * hard, 0.16 + 0.12 * hard);
-      if (s.magic) spellHit(ctx, out, t, s.element, hard);
-      else weaponHit(ctx, out, t, s.weapon ?? 'blunt', hard);
+      const hit = ctx.createGain();
+      hit.gain.value = 0.72;
+      hit.connect(out);
+      noise(ctx, hit, { t, dur: 0.008, gain: 0.12 + 0.08 * hard, filter: 'highpass', freq: 2000, release: 0.02 });
+      drum(ctx, hit, t, s.magic ? 75 : 58, 0.18 + 0.25 * hard, 0.16 + 0.12 * hard);
+      if (s.magic) spellHit(ctx, hit, t, s.element, hard);
+      else weaponHit(ctx, hit, t, s.weapon ?? 'blunt', hard);
       // a heavy blow rings on a moment
-      if (hard > 0.6) tone(ctx, out, { freq: 46, type: 'sine', t: t + 0.02, dur: 0.05, gain: 0.12 * hard, release: 0.4 });
+      if (hard > 0.6) tone(ctx, hit, { freq: 46, type: 'sine', t: t + 0.02, dur: 0.05, gain: 0.12 * hard, release: 0.4 });
       return;
     }
     case 'voice': {
       const c = creatureOf(s.kind);
       const which = s.act === 'attack' ? c.attack : s.act === 'magic' ? c.magic : s.act === 'summon' ? c.summon : c.death;
-      // big voices are a little louder; hisses and whispers are mostly breath
-      const level = 0.16 + Math.min(0.08, (c.voice.size - 1) * 0.08);
+      // big voices are a little louder; breathy cries (hisses, whispers) and soft throats need lifting
+      const breathy = which === 'hiss' || which === 'whisper';
+      const soft = (c.voice.source === 'triangle' || c.voice.source === 'sine') && c.voice.pitch < 350;
+      const level = (0.32 + Math.min(0.1, (c.voice.size - 1) * 0.1)) * (breathy ? 2.4 : 1) * (soft ? 1.8 : 1);
       utter(ctx, out, t, c.voice, cry(which, Math.random()), level, s.pan ?? 0);
       return;
     }
