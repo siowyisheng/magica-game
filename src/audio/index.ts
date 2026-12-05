@@ -6,10 +6,12 @@ import { create } from 'zustand';
 import { activeUnit, timeOfDay, type MatchState, type SideId } from '../rules';
 import { useGame, onGameSignal, type Phase } from '../store';
 import { MusicPlayer } from './music';
-import { playSfx, type Sfx } from './sfx';
+import { playSfx, STING_INSTRUMENTS, type Sfx } from './sfx';
+import { Sampler } from './sampler';
 import { reverbImpulse } from './synth';
 import { turnCues, battleTension } from './cues';
-import type { Track } from './tracks';
+import type { MusicContext, Track } from './tracks';
+import { activeBattle, useCampaign } from '../campaign/campaign';
 
 interface AudioSettings {
   music: number;
@@ -63,6 +65,7 @@ class Engine {
   musicBus: GainNode;
   sfxBus: GainNode;
   music: MusicPlayer;
+  sampler: Sampler;
 
   constructor() {
     this.ctx = new AudioContext();
@@ -83,7 +86,10 @@ class Engine {
       bus.connect(this.master);
       bus.connect(reverb);
     }
-    this.music = new MusicPlayer(ctx, this.musicBus);
+    this.sampler = new Sampler(ctx);
+    // the stings' instruments, in the background (their synthesized versions play until then)
+    for (const id of STING_INSTRUMENTS) this.sampler.load(id).catch(() => {});
+    this.music = new MusicPlayer(ctx, this.musicBus, this.sampler);
     this.music.onTrackChange = (t: Track | null) => useAudio.setState({ track: t?.name ?? null });
     this.applyVolumes();
   }
@@ -101,7 +107,7 @@ class Engine {
 
   play(s: Sfx, delayMs = 0) {
     if (this.ctx.state !== 'running' || useAudio.getState().sfx === 0) return;
-    playSfx(this.ctx, this.sfxBus, s, this.ctx.currentTime + 0.005 + delayMs / 1000);
+    playSfx(this.ctx, this.sfxBus, s, this.ctx.currentTime + 0.005 + delayMs / 1000, this.sampler);
   }
 }
 
@@ -122,8 +128,14 @@ function humanViewer(m: MatchState): SideId | null {
   return humans.length === 1 ? humans[0] : null;
 }
 
-function musicContext(m: MatchState) {
-  return { timeOfDay: timeOfDay(m.clock), tension: battleTension(m) };
+function musicContext(m: MatchState): MusicContext {
+  const battle = activeBattle();
+  return {
+    timeOfDay: timeOfDay(m.clock),
+    tension: battleTension(m),
+    region: battle === null ? null : Math.floor(battle / 6),
+    ruler: battle !== null && battle % 6 === 5,
+  };
 }
 
 let lastDomClick = 0;
@@ -188,6 +200,10 @@ export function installAudio(): void {
       play(c.sfx, c.at / rate);
       if (c.sfx.name === 'victory' || c.sfx.name === 'defeat') setTimeout(() => engine?.music.duck(3.5), c.at / rate);
     }
+  });
+
+  useCampaign.subscribe((s, prev) => {
+    if (engine && s.progress.active?.battle !== prev.progress.active?.battle) engine.music.setContext(musicContext(useGame.getState().match));
   });
 
   // UI state changes made on the map.

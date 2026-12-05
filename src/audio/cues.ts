@@ -4,6 +4,7 @@
 import { type Command, type GameEvent, type MatchState, type SideId, kindOf, getUnit, mapHexAt, maxHpOf, surfaceOf, timeOfDay, hexDistance, isPhysical } from '../rules';
 import { FLY_LAND_MS, FLY_RISE_MS, MS_PER_HEX, SUMMON_PHASES, type TurnAnim } from '../anim';
 import type { Sfx, StepKind } from './sfx';
+import { creatureOf } from './creatures';
 
 export interface Cue {
   /** Milliseconds after the turn's animation starts. */
@@ -39,6 +40,15 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
   const damageTo = new Map<number, number>();
   for (const e of events) if (e.type === 'damage' && e.source !== e.unitId) damageTo.set(e.unitId, (damageTo.get(e.unitId) ?? 0) + e.amount);
   const end = anim?.duration ?? 0;
+  const physical = cmd0IsPhysical(action, actorKind);
+  // the actor cries out once, as its attack or spell begins
+  let voiced = false;
+  const voice = (at: number, act: 'attack' | 'magic') => {
+    if (voiced) return;
+    voiced = true;
+    cues.push({ at: Math.max(0, at), sfx: { name: 'voice', kind: actor.kind, act } });
+  };
+  const weapon = creatureOf(actor.kind).weapon;
 
   for (const s of anim?.steps ?? []) {
     switch (s.kind) {
@@ -55,25 +65,33 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
         }
         break;
       case 'melee':
+        voice(s.t0, 'attack');
         cues.push({ at: s.t0 + (s.t1 - s.t0) * 0.25, sfx: { name: 'swing' } });
         break;
       case 'projectile':
+        voice(s.t0 - 120, s.style === 'arrow' ? 'attack' : 'magic');
         cues.push({ at: s.t0, sfx: s.style === 'arrow' ? { name: 'arrow' } : { name: 'cast', element: s.element, heal: s.heal } });
         if (s.heal) cues.push({ at: s.t1, sfx: { name: 'heal', stone: false } });
         break;
       case 'burst':
+        voice(s.t0 - 120, 'magic');
         cues.push({ at: s.t0, sfx: { name: 'cast', element: s.element, heal: false } });
         break;
       case 'windup':
+        voice(s.t0, s.style === 'draw' || physical ? 'attack' : 'magic');
         cues.push({ at: s.t0, sfx: s.style === 'draw' ? { name: 'draw', ms: s.t1 - s.t0 } : { name: 'charge', element: s.element, heal: s.heal, ms: s.t1 - s.t0 } });
         break;
       case 'hit': {
         const magic = action.command.type === 'act' && !isPhysical(actorKind.ability);
         const amount = Math.max(...s.unitIds.map((id) => damageTo.get(id) ?? 0));
-        cues.push({ at: s.t0, sfx: { name: 'impact', amount, magic } });
+        const ranged = anim?.steps.some((x) => x.kind === 'projectile' && x.style === 'arrow');
+        cues.push({ at: s.t0, sfx: { name: 'impact', amount, magic, weapon: ranged ? 'pierce' : weapon, element: actorKind.element } });
         break;
       }
       case 'summon':
+        // the Master calls, the Familiar answers as it lands
+        cues.push({ at: s.t0, sfx: { name: 'voice', kind: actor.kind, act: 'summon' } });
+        cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.land + 90, sfx: { name: 'voice', kind: s.summonKind, act: 'summon' } });
         cues.push({ at: s.t0, sfx: { name: 'summonCharge' } });
         cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.formStart, sfx: { name: 'summonAppear', element: kindOf(s.summonKind).element } });
         cues.push({ at: s.t0 + (s.t1 - s.t0) * SUMMON_PHASES.land, sfx: { name: 'summonLand', grade: s.grade } });
@@ -92,21 +110,33 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
     const moveEnd = anim?.steps.find((s) => s.kind === 'windup')?.t1 ?? anim?.steps.find((s) => s.kind === 'move')?.t1 ?? 0;
     if (ab?.kind === 'water') cues.push({ at: moveEnd, sfx: { name: 'water', rise: ab.delta > 0 } });
     if ((ab?.kind === 'heal' || ab?.kind === 'empower') && !anim?.steps.some((s) => s.kind === 'projectile')) {
+      voice(moveEnd - 150, 'magic');
       cues.push({ at: moveEnd, sfx: { name: 'cast', element: actorKind.element, heal: true } });
       cues.push({ at: moveEnd + 200, sfx: { name: 'heal', stone: false } });
     }
   }
   if (!anim) {
-    if (cmd.type === 'act' && actorKind.ability.kind === 'damage') cues.push({ at: 0, sfx: { name: 'impact', amount: Math.max(0, ...damageTo.values()), magic: !isPhysical(actorKind.ability) } });
-    if (cmd.type === 'summon') cues.push({ at: 0, sfx: { name: 'summonAppear', element: kindOf(cmd.kind).element } });
+    if (cmd.type === 'act') voice(0, physical ? 'attack' : 'magic');
+    if (cmd.type === 'act' && actorKind.ability.kind === 'damage')
+      cues.push({ at: 0, sfx: { name: 'impact', amount: Math.max(0, ...damageTo.values()), magic: !physical, weapon, element: actorKind.element } });
+    if (cmd.type === 'summon') {
+      cues.push({ at: 0, sfx: { name: 'voice', kind: actor.kind, act: 'summon' } });
+      cues.push({ at: 300, sfx: { name: 'voice', kind: cmd.kind, act: 'summon' } });
+      cues.push({ at: 0, sfx: { name: 'summonAppear', element: kindOf(cmd.kind).element } });
+    }
   }
 
   // After the animation: deaths, then what happens as the next turn starts.
   let after = end;
   const deaths = events.filter((e) => e.type === 'death');
   if (deaths.length) {
+    // each falls with its own last cry
+    deaths.forEach((d, i) => {
+      const u = d.type === 'death' ? before.units.find((x) => x.id === d.unitId) : undefined;
+      if (u) cues.push({ at: after + i * 140, sfx: { name: 'voice', kind: u.kind, act: 'death' } });
+    });
     cues.push({ at: after, sfx: { name: 'death' } });
-    after += 250;
+    after += 250 + 140 * (deaths.length - 1);
   }
   const win = events.find((e) => e.type === 'win');
   if (win && win.type === 'win') {
@@ -128,6 +158,11 @@ export function turnCues(before: MatchState, action: CueAction, anim: TurnAnim |
     cues.push({ at: sh ? sh.t0 + (sh.t1 - sh.t0) * 0.4 : after + 120, sfx: { name: 'heal', stone: true } });
   }
   return cues.sort((a, b) => a.at - b.at);
+}
+
+/** True when the action is a physical attack (ATK), false for magic (MP) and for summons. */
+function cmd0IsPhysical(action: CueAction, kind: ReturnType<typeof kindOf>): boolean {
+  return action.command.type === 'act' && isPhysical(kind.ability);
 }
 
 /**

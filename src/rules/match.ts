@@ -113,6 +113,8 @@ export interface MatchOptions {
   startClock?: number;
   /** Charge Upkeep (off by default). */
   upkeep?: boolean;
+  /** Each Side's Featured Familiar (a Campaign Battle's), which its AI Summons first. */
+  featured?: [string | null, string | null];
 }
 
 /** Number of Familiars in a Loadout. */
@@ -186,6 +188,8 @@ export function createMatch(map: MapDef, opts: MatchOptions = {}): MatchState {
     rngState: (opts.seed ?? 12345) >>> 0,
   };
   for (const side of [0, 1] as const) {
+    const f = opts.featured?.[side];
+    if (f) state.sides[side].featured = f;
     const k = kindOf(opts.masters?.[side] ?? DEFAULT_MASTER);
     if (!k.isMaster) throw new Error(`${k.id} is not a Master`);
     state.units.push({
@@ -501,6 +505,7 @@ export function applyStep(prev: MatchState, step: Step): TurnResult {
   const signature = isSignature(state, unit.side, step.kind);
   const sk = kindOf({ kind: step.kind, signature });
   state.sides[unit.side].mana -= sk.cost;
+  if (state.sides[unit.side].featured === sk.id) delete state.sides[unit.side].featured;
   const id = state.nextUnitId++;
   state.units.push({
     id,

@@ -99,6 +99,8 @@ export const AI_WEIGHTS = {
   masterHit: 1.95,
   /** Value of any extra Familiar on the board, before what it's for. */
   summonBase: 12.7,
+  /** A Campaign Battle's Featured Familiar: summoned first (outranks any other Familiar), saving up for it. */
+  featuredFirst: 1000,
   /** Value of a Familiar's fit for the Plan's Needs (docs/ai-plan.md §5). */
   needScale: 55.2,
   /** Pull of the Master toward the Plan's Front (× approach): it summons where the action is. */
@@ -610,6 +612,8 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
   const myMana = state.sides[me.side].mana;
   const income = manaIncome(state, me.side);
 
+  // a Featured Familiar still to Summon comes first, unless the Master is in danger
+  const featured = kind.isMaster && posture.defend < 0.5 ? state.sides[me.side].featured : undefined;
   // Rank summon kinds once (placement-independent), affordable or not: by how well
   // they fit the Plan's Needs, never by Cost for its own sake (docs/ai-plan.md §5).
   const rankedKinds = kind.isMaster
@@ -623,6 +627,7 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
             v *= 1 + w.alignmentValue * Math.max(-1, Math.min(1, sum / w.alignmentHours));
           }
           if (state.upkeep && income - s.cost / 8 < 0) v -= w.summonNegativeIncome;
+          if (featured === s.id) v += w.featuredFirst;
           return { kind: s, value: v };
         })
         .sort((a, b) => b.value - a.value || a.kind.cost - b.kind.cost)
@@ -637,6 +642,9 @@ export function rankCandidates(state: MatchState, weights: W, opts: ScoreOptions
     const saveFor = rankedKinds.find((k) => k.kind.cost > myMana);
     if (saveFor && income > 0 && saveFor.value >= Math.max(1, bestNow) * w.saveMargin && (saveFor.kind.cost - myMana) / income <= w.saveHours) reserve = Math.max(reserve, saveFor.kind.cost);
   }
+  // nothing else is bought while saving for the Featured Familiar
+  const featuredKind = featured ? rankedKinds.find((k) => k.kind.id === featured) : undefined;
+  if (featuredKind && featuredKind.kind.cost > myMana) reserve = MANA_MAX;
   /** Cost of spending `amount` Mana: what it's worth, plus eating into a reserve (none when it buys the answer itself). */
   const spendCost = (amount: number, isAnswer = false) => {
     if (overflow) return 0;

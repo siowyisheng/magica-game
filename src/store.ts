@@ -203,7 +203,7 @@ export interface ReplayView {
 /** The live match's Replay while it is recorded, with the position it has reached. */
 export type Recording = Replay & { head: MatchState };
 
-export type Screen = 'game' | 'landing' | 'editor' | 'dev' | 'loadouts' | 'replays' | 'online';
+export type Screen = 'game' | 'landing' | 'campaign' | 'editor' | 'dev' | 'loadouts' | 'replays' | 'online';
 
 /** Things outside the store (sound) may want to react to. */
 export type GameSignal =
@@ -326,6 +326,10 @@ interface Store {
 
   /** Play a ready-made position (a Lesson): no Replay is kept while the Tutorial runs. */
   loadLesson: (match: MatchState, label: string) => void;
+  /** Play a ready-made starting position (a Campaign Battle), keeping its Replay. */
+  playPosition: (match: MatchState, label: string) => void;
+  /** Carry on an unfinished match from its Replay (a Battle after a reload); false when it can't be rebuilt. */
+  resumeReplay: (id: string) => boolean;
   /** The Landing Screen, with an AI-against-AI match playing behind it. */
   openLanding: () => void;
   /** Online: start the match both players set up (no AI). */
@@ -848,6 +852,22 @@ export const useGame = create<Store>((set, get) => {
       if (get().replay) get().exitReplay();
       set({ match, ...turnReset(match), busy: false, recording: null, paused: false, aiThinking: false, anim: null, inspected: [], phase: phaseFor(match), log: [label], screen: 'game', hoverSummon: null, version: get().version + 1 });
       signal({ type: 'newMatch' });
+    },
+    playPosition: (match, label) => {
+      if (get().replay) get().exitReplay();
+      set({ match, ...turnReset(match), busy: false, recording: { ...newReplay(match, activeBalance()), head: match }, paused: false, aiThinking: false, anim: null, inspected: [], phase: phaseFor(match), log: [`${label} — ${formatClock(match.clock)}`], screen: 'game', hoverSummon: null, version: get().version + 1 });
+      signal({ type: 'newMatch' });
+    },
+    resumeReplay: (id) => {
+      const r = loadReplay(id);
+      if (!r || r.winner !== null || replayProblem(r)) return false;
+      const pos = new ReplayCursor(r).at(r.actions.length);
+      if (pos.error) return false;
+      if (get().replay) get().exitReplay();
+      const match = pos.state;
+      set({ match, ...turnReset(match), busy: false, recording: { ...r, head: match }, paused: false, aiThinking: false, anim: null, inspected: [], phase: phaseFor(match), log: [`${match.map.name}: carrying on — ${formatClock(match.clock)}`], screen: 'game', hoverSummon: null, version: get().version + 1 });
+      signal({ type: 'newMatch' });
+      return true;
     },
     openLanding: () => {
       if (get().replay) get().exitReplay();
