@@ -33,7 +33,7 @@ import { onlineSide, summonOptions, useGame } from '../store';
 import { useOnline } from '../online/session';
 import { loadIdentity } from '../online/api';
 import { animElapsed } from '../anim';
-import { ELEMENT_COLORS, SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { ELEMENT_COLORS, SIDE_COLORS, SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { ClassIcon, Icon } from './icons';
 import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
@@ -258,12 +258,21 @@ function SideHud({ side }: { side: SideId }) {
   // where the base Income ends and each controlled Stone's share ends (on its lap of the bar)
   const stoneMarks = Array.from({ length: stones }, (_, i) => ((base + i * mp) % MANA_MAX) / MANA_MAX).filter((m) => m > 0);
   return (
-    <div className={`hud-side s${side}`} style={{ ['--side' as string]: SIDE_COLORS[side] }}>
+    <div className={`hud-side s${side}`} style={{ ['--side' as string]: SIDE_COLORS[side], ['--side-text' as string]: SIDE_TEXT_COLORS[side] }}>
       <div className="hud-portrait">
         <div
           className={`hud-face ${own ? 'own' : loadoutOpen ? 'open' : ''}`}
           title={own ? undefined : "Show or hide this Master's Loadout"}
+          role={own ? undefined : 'button'}
+          tabIndex={own ? undefined : 0}
+          aria-label={own ? undefined : `${shownName}'s Loadout`}
+          aria-expanded={own ? undefined : loadoutOpen}
           onClick={() => !own && setLoadoutOpen((o) => !o)}
+          onKeyDown={(e) => {
+            if (own || e.key !== 'Enter') return;
+            e.preventDefault();
+            setLoadoutOpen((o) => !o);
+          }}
           onContextMenu={(e) => {
             e.preventDefault();
             if (!own) setLoadoutOpen((o) => !o);
@@ -313,7 +322,7 @@ function SideHud({ side }: { side: SideId }) {
         </div>
         {showPlans && match.sides[side].ai && match.winner === null && <AiPlanLine side={side} />}
       </div>
-      {loadoutOpen && !own && <PortraitLoadout side={side} />}
+      {loadoutOpen && !own && <PortraitLoadout side={side} name={shownName} onClose={() => setLoadoutOpen(false)} />}
     </div>
   );
 }
@@ -333,9 +342,15 @@ function AiPlanLine({ side }: { side: SideId }) {
  * A Master's Loadout, hanging below its portrait: its Familiars by Element, cheapest
  * first, the Signature starred, those already on the map and those it can't afford yet marked.
  */
-function PortraitLoadout({ side }: { side: SideId }) {
+function PortraitLoadout({ side, name, onClose }: { side: SideId; name: string; onClose: () => void }) {
   return (
     <div className="portrait-loadout window">
+      <div className="pl-head">
+        <span>{name ? `${name}’s Loadout` : 'Loadout'}</span>
+        <button className="pl-close" onClick={onClose} title="Close (Esc)" aria-label="Close" data-escape>
+          ✕
+        </button>
+      </div>
       <LoadoutGrid side={side} />
     </div>
   );
@@ -364,6 +379,14 @@ export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; o
               const full = have >= summonLimit(match, side, k.id);
               const poor = mana < k.cost;
               const pickable = !!onPick && (canPick?.(k.id) ?? true);
+              const enter = () => {
+                useLoadoutHover.setState({ kind: { id: k.id, side, signature: sig } });
+                if (onPick) useGame.getState().setHoverSummon(k.id);
+              };
+              const leave = () => {
+                useLoadoutHover.setState({ kind: null });
+                if (onPick) useGame.getState().setHoverSummon(null);
+              };
               return (
                 <div
                   key={k.id}
@@ -371,15 +394,18 @@ export function LoadoutGrid({ side, onPick, canPick, picked }: { side: SideId; o
                   aria-disabled={onPick ? !pickable : undefined}
                   className={`summon-tile ${full || poor ? 'disabled' : ''} ${full ? 'full' : ''} ${poor ? 'poor' : ''} ${pickable ? 'pickable' : ''} ${picked === k.id ? 'picked' : ''}`}
                   style={{ background: `${ELEMENT_COLORS[e]}2e`, borderColor: `${ELEMENT_COLORS[e]}66` }}
+                  tabIndex={onPick ? 0 : undefined}
+                  aria-label={onPick ? `${k.name}, ${k.cost} Mana` : undefined}
                   onClick={pickable ? () => onPick!(k.id) : undefined}
-                  onMouseEnter={() => {
-                    useLoadoutHover.setState({ kind: { id: k.id, side, signature: sig } });
-                    if (onPick) useGame.getState().setHoverSummon(k.id);
+                  onKeyDown={(ev) => {
+                    if (ev.key !== 'Enter' || !pickable) return;
+                    ev.preventDefault();
+                    onPick!(k.id);
                   }}
-                  onMouseLeave={() => {
-                    useLoadoutHover.setState({ kind: null });
-                    if (onPick) useGame.getState().setHoverSummon(null);
-                  }}
+                  onFocus={enter}
+                  onBlur={leave}
+                  onMouseEnter={enter}
+                  onMouseLeave={leave}
                 >
                   <img src={unitIconUrl(k.id, side)} alt="" />
                   <span className="grade">

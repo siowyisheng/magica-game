@@ -40,7 +40,8 @@ import {
 } from '../rules';
 import { upkeepSetting, useGame } from '../store';
 import { STAT_NAME } from '../ui/Stats';
-import { ELEMENT_COLORS, unitIconUrl } from '../render/sprites';
+import { ELEMENT_TEXT_COLORS, unitIconUrl } from '../render/sprites';
+import { confirmAsk } from '../ui/Confirm';
 import {
   CAN_WRITE_REPO,
   allAbilities,
@@ -99,7 +100,7 @@ export function DevTool() {
 
   const groups: { label: string; color?: string; kinds: UnitKind[] }[] = [
     { label: 'Masters', kinds: MASTERS },
-    ...ELEMENTS.map((e) => ({ label: e[0].toUpperCase() + e.slice(1), color: ELEMENT_COLORS[e], kinds: FAMILIARS.filter((k) => k.element === e && true) })),
+    ...ELEMENTS.map((e) => ({ label: e[0].toUpperCase() + e.slice(1), color: ELEMENT_TEXT_COLORS[e], kinds: FAMILIARS.filter((k) => k.element === e && true) })),
   ];
 
   return (
@@ -124,7 +125,9 @@ export function DevTool() {
                 const n = kindWarnings(k, roster).length;
                 return (
                   <button key={k.id} className={`map-item dev-item ${k.id === selected ? 'on' : ''}`} onClick={() => setSelected(k.id)}>
-                    <img src={unitIconUrl(k.id, 0)} alt="" />
+                    <span className="dev-face">
+                      <img src={unitIconUrl(k.id, 0)} alt="" />
+                    </span>
                     <span className="dev-name">{k.name}</span>
                     {isEdited(k.id) && <span className="tag edited" title="Edited in this browser">edited</span>}
                     {isRepoEdited(k.id) && <span className="tag repo" title="Changed in the repo's balance file">repo</span>}
@@ -219,8 +222,8 @@ export function DevTool() {
             />
           </div>
           <button
-            onClick={() => {
-              if (!window.confirm('Reset every unit to its shipped values? Your local edits will be lost.')) return;
+            onClick={async () => {
+              if (!(await confirmAsk('Reset every unit to its shipped values? Your local edits will be lost.', 'Reset all', true))) return;
               resetAll();
               bump();
               flash('All local edits reset');
@@ -233,7 +236,7 @@ export function DevTool() {
               <button
                 className="play"
                 onClick={async () => {
-                  if (!window.confirm('Write the current balance into src/rules/data/overrides.json?')) return;
+                  if (!(await confirmAsk('Write the current balance into src/rules/data/overrides.json?', 'Write'))) return;
                   try {
                     await writeRepoBalance();
                     bump();

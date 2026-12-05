@@ -73,7 +73,7 @@ A Unit that a Master brings onto a hex next to it, at most 1 Height above or bel
 _Avoid_: Summon (as a noun; "Summon" is the Command), monster, minion, creature
 
 **Class**:
-What a Familiar does when it Acts, worked out from its Ability and shown by an icon wherever it appears (the word only in detailed views): **Fighter** (an Ability labelled Attack that hits with ATK against DEF), **Caster** (labelled Attack, hitting with MAG against MDF), **Healer** (labelled Heal) or **Support** (labelled Buff, such as Empower, or Debuff). Each Class has its own icon colour (Fighter orange, Caster violet, Healer pink, Support cyan), outlined in the Side Colour. A Master shows the **Master icon**, a gold star, in the same places. A Familiar uses ATK or MAG, never both; the stat it doesn't use is 0 and isn't shown.
+What a Familiar does when it Acts, worked out from its Ability and shown by an icon wherever it appears (the word only in detailed views): **Fighter** (an Ability labelled Attack that hits with ATK against DEF), **Caster** (labelled Attack, hitting with MAG against MDF), **Healer** (labelled Heal) or **Support** (labelled Buff, such as Empower, or Debuff). Each Class has its own icon colour (Fighter orange, Caster violet, Healer pink, Support cyan), outlined in the Side Colour and shaped by Side (Green a rounded square, Red a shield with a pointed foot), so the Sides tell apart without colour. A Master shows the **Master icon**, a gold star, in the same places. A Familiar uses ATK or MAG, never both; the stat it doesn't use is 0 and isn't shown.
 _Avoid_: Role, archetype, type (Move Type is something else)
 
 **Side**:
@@ -148,7 +148,10 @@ The Loadout of the Side played at this screen, always on screen: on its Master's
 **Info Panel**:
 The details of the Unit or Obstacle under the pointer, always on screen; with nothing pointed at, the last Unit pointed at. It can be collapsed to its title.
 
-The match screen carries no instructions: no hint line, no how-to text in the panels. The controls are listed in the menu.
+**Menu**:
+The game's other screens and options (new matches, Play Online, Loadouts, Replays, Feedback, Code, Settings). While a match is being played or watched it is folded into one Menu button in the bottom-right corner (M opens it); once the match is over it lies open.
+
+The match screen carries no instructions: no hint line, no how-to text in the panels. The controls are listed in the Menu's Settings.
 
 **Turn Marker**:
 The floating marker over the Unit whose turn it is: gold, under the words YOUR TURN, when a person at this screen plays it; grey for the AI, the online opponent and in Replays.
@@ -239,7 +242,7 @@ The default ground. Entering it costs 1 Move Point for Walk or Fly and 2 for Slo
 Hard ground. Entering it costs 1 Move Point for Fly, 2 for Walk and 3 for Slow. It takes 1 off every hit.
 
 **Magic Stone**:
-A hex type of its own, never Rough, though it may be under water. A Unit standing on it takes 1 less damage from every hit. The Side that controls it gains more Mana.
+A hex type of its own, never Rough, though it may be under water. A Unit standing on it takes 1 less damage from every hit. The Side that controls it gains more Mana. Its rune shows who controls it in the Side Colour and, for colour blindness, by its centre mark: a diamond while neutral, a square for Green, a pointed shield for Red (the Class badges' shapes).
 _Avoid_: Crystal, pedestal
 
 **Stone Heal**:

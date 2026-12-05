@@ -3,11 +3,12 @@
 
 import { useRef, useState } from 'react';
 import { ELEMENTS, LOADOUT_SIZE, FAMILIARS, kindOf } from '../rules';
-import { ELEMENT_COLORS } from '../render/sprites';
+import { ELEMENT_TEXT_COLORS } from '../render/sprites';
 import { useGame } from '../store';
 import { deleteLoadout, exportLoadoutsJson, importLoadoutsJson, isPlayable, listLoadouts, nameProblems, saveLoadout, saveProblems, type StoredLoadout } from '../loadouts/library';
 import { LoadoutStrip, SignatureStar } from './LoadoutView';
 import { FamiliarDetail } from './FamiliarCard';
+import { confirmAsk } from './Confirm';
 
 interface Draft {
   id: string | null;
@@ -32,11 +33,12 @@ export function LoadoutEditor() {
     setMessage(m);
     setTimeout(() => setMessage((cur) => (cur === m ? null : cur)), 3000);
   };
-  const confirmDiscard = () => !dirty || window.confirm('Discard unsaved changes?');
+  const confirmDiscard = async () => !dirty || (await confirmAsk('Discard unsaved changes?', 'Discard', true));
   const change = (f: (d: Draft) => Draft) => {
     setDraft((d) => f({ ...d, familiars: [...d.familiars] }));
     setDirty(true);
   };
+  const shown = hover ?? draft.signature ?? FAMILIARS[0].id;
   const problems = saveProblems(draft.name, draft.familiars, draft.signature, draft.id);
   const canSave = problems.length === 0;
 
@@ -66,8 +68,8 @@ export function LoadoutEditor() {
       <div className="editor-body">
         <div className="window dev-list">
           <button
-            onClick={() => {
-              if (!confirmDiscard()) return;
+            onClick={async () => {
+              if (!(await confirmDiscard())) return;
               setDraft(blank());
               setDirty(true);
             }}
@@ -77,7 +79,7 @@ export function LoadoutEditor() {
           <div className="title">Mine</div>
           {list.length === 0 && <div className="muted small">None yet. Start a new one.</div>}
           {list.map((l) => (
-            <LoadoutItem key={l.id} l={l} on={l.id === draft.id} pick={() => confirmDiscard() && (setDraft(fromStored(l)), setDirty(false))} />
+            <LoadoutItem key={l.id} l={l} on={l.id === draft.id} pick={async () => (await confirmDiscard()) && (setDraft(fromStored(l)), setDirty(false))} />
           ))}
         </div>
 
@@ -91,8 +93,8 @@ export function LoadoutEditor() {
               {draft.familiars.length} / {LOADOUT_SIZE}
             </b>
             {perElement.map(([e, n]) => (
-              <span key={e} style={{ color: ELEMENT_COLORS[e] }}>
-                {e} {n}
+              <span key={e} style={{ color: ELEMENT_TEXT_COLORS[e] }}>
+                {e[0].toUpperCase() + e.slice(1)} {n}
               </span>
             ))}
             <span className="spacer" />
@@ -110,29 +112,36 @@ export function LoadoutEditor() {
             <button onClick={() => change((d) => ({ ...d, familiars: [], signature: null }))}>Clear</button>
             <button onClick={() => change((d) => ({ ...d, familiars: FAMILIARS.map((s) => s.id) }))}>All</button>
           </div>
-          <LoadoutStrip
-            familiars={draft.familiars}
-            signature={draft.signature}
-            side={0}
-            big
-            onHover={setHover}
-            onToggle={(id) =>
-              change((d) => {
-                const out = d.familiars.includes(id);
-                return { ...d, familiars: out ? d.familiars.filter((x) => x !== id) : [...d.familiars, id], signature: out && d.signature === id ? null : d.signature };
-              })
-            }
-            onSignature={(id) => change((d) => ({ ...d, familiars: d.familiars.includes(id) ? d.familiars : [...d.familiars, id], signature: id }))}
-          />
-          <div className="muted small">Click a Familiar to add or remove it; right-click one to make it the Signature. Darkened Familiars are left out.</div>
-          <div className="loadout-card">{hover && <FamiliarDetail kindId={hover} side={0} signature={hover === draft.signature} />}</div>
+          <div className="loadout-work">
+            <div>
+              <LoadoutStrip
+                familiars={draft.familiars}
+                signature={draft.signature}
+                side={0}
+                big
+                onHover={(id) => id && setHover(id)}
+                onToggle={(id) =>
+                  change((d) => {
+                    const out = d.familiars.includes(id);
+                    return { ...d, familiars: out ? d.familiars.filter((x) => x !== id) : [...d.familiars, id], signature: out && d.signature === id ? null : d.signature };
+                  })
+                }
+                onSignature={(id) => change((d) => ({ ...d, familiars: d.familiars.includes(id) ? d.familiars : [...d.familiars, id], signature: id }))}
+              />
+              <div className="muted small">Click a Familiar to add or remove it; right-click one to make it the Signature. Darkened Familiars are left out.</div>
+            </div>
+            {/* the last Familiar pointed at stays shown; before that, the Signature or the first Familiar */}
+            <div className="loadout-card">
+              <FamiliarDetail kindId={shown} side={0} signature={shown === draft.signature} />
+            </div>
+          </div>
         </div>
 
         <div className="window editor-side">
-          <div className="title">Problems</div>
-          {problems.length ? problems.map((p) => <div key={p} className="bad small">• {p}</div>) : <div className="good small">Ready.</div>}
+          <div className="title">{problems.length ? 'Problems' : 'Status'}</div>
+          {problems.length ? problems.map((p) => <div key={p} className="bad small">• {p}</div>) : <div className="good small">✓ Ready to play</div>}
           <div className="btn-row">
-            <button disabled={!canSave} onClick={() => save(false)}>
+            <button className="primary" disabled={!canSave} onClick={() => save(false)}>
               Save
             </button>
             <button disabled={loadoutProblemsOnly(draft.familiars)} onClick={() => save(true)}>
@@ -140,9 +149,10 @@ export function LoadoutEditor() {
             </button>
           </div>
           <button
+            className="danger"
             disabled={!draft.id}
-            onClick={() => {
-              if (!draft.id || !window.confirm(`Delete “${draft.name}”?`)) return;
+            onClick={async () => {
+              if (!draft.id || !(await confirmAsk(`Delete “${draft.name}”?`, 'Delete', true))) return;
               deleteLoadout(draft.id);
               const l = listLoadouts();
               setList(l);

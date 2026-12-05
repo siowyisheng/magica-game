@@ -7,6 +7,10 @@ import { kindOf, type Element, type SideId } from '../rules';
 import { renderSprite, WINDOW_SIZE, FEET_FRACTION, type FrameIndex, type ViewIndex } from './spritegen';
 
 export const SIDE_COLORS: Record<SideId, string> = { 0: '#3fbf4f', 1: '#d23a3a' };
+/** The Side colours for text on the dark UI: lighter, to read at 4.5:1 or better. */
+export const SIDE_TEXT_COLORS: Record<SideId, string> = { 0: '#4fd25f', 1: '#ff8a80' };
+/** The Element colours for text on the dark UI (4.5:1 or better). */
+export const ELEMENT_TEXT_COLORS: Record<Element, string> = { fire: '#ff8a55', air: '#a8e0ee', earth: '#d4a650', water: '#7aadff' };
 export const ELEMENT_COLORS: Record<Element, string> = {
   fire: '#e8622c',
   air: '#a8e0ee',

@@ -102,10 +102,21 @@ function FloatPanel({
     const board = outer.current?.parentElement;
     if (!board || !place || !Number.isNaN(place.x)) return;
     const W = board.clientWidth;
-    if (!w0) return; // not measured yet
-    const x = start.right ? W - w0 - start.x * W : start.x * W;
-    setPlace({ x, y: start.y * board.clientHeight, scale: 1 });
-  }, [place, start.right, start.x, start.y, w0]);
+    const H = board.clientHeight;
+    if (!w0 || !height) return; // not measured yet
+    // below the Pause button when it shares the corner
+    const top = board.getBoundingClientRect().top;
+    const pause = start.right ? document.querySelector('.pause-btn')?.getBoundingClientRect() : undefined;
+    const y = Math.max(start.y * H, pause ? pause.bottom - top + 10 : 0);
+    // a right-hand panel starts above the menu below it; if that would shrink it a lot,
+    // beside the menu instead, at a readable size
+    const menu = start.right ? document.querySelector('.bottom-menu')?.getBoundingClientRect() : undefined;
+    const above = Math.min(1, (H - y - (menu ? menu.height + 12 : 8)) / height);
+    const beside = menu && above < 0.75;
+    const scale = Math.max(MIN_SCALE, beside ? Math.min(1, (H - y - 8) / height) : above);
+    const x = start.right ? W - w0 * scale - start.x * W - (beside ? menu.width + 8 : 0) : start.x * W;
+    setPlace({ x, y, scale });
+  }, [place, start.right, start.x, start.y, w0, height]);
   // the content's natural height, for the scaled box
   useEffect(() => {
     const el = inner.current;
@@ -181,6 +192,7 @@ function FloatPanel({
             onDoubleClick={(e) => e.stopPropagation()}
             onClick={toggle}
             title={collapsed ? 'Expand' : 'Collapse'}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${title}`}
             aria-expanded={!collapsed}
           >
             {collapsed ? '▸' : '▾'}
@@ -209,6 +221,9 @@ export function viewerSide(): SideId | null {
 
 /** Info panel: the info card of the Unit or Obstacle under the pointer (else the last Unit hovered). */
 export function InfoPanel() {
+  // the Planning Phase shows both Masters and Loadouts in its own panel, in this place
+  const planning = useOnline((s) => s.stage === 'planning');
+  if (planning) return null;
   return (
     <FloatPanel id="info" title="Info" width={210} start={{ x: 0.01, y: 0.2 }} className="info-panel">
       <InfoContent />
@@ -226,16 +241,17 @@ export function SummonPanel() {
   const phase = useGame((s) => s.phase);
   const pickSummon = useGame((s) => s.pickSummon);
   useGame((s) => s.replay);
-  useOnline((s) => s.stage);
+  const planning = useOnline((s) => s.stage === 'planning');
+  const paused = useGame((s) => s.paused);
   const side = viewerSide();
-  if (side === null) return null;
+  if (side === null || planning) return null;
   const u = activeUnit(match);
   const myMaster = !!u && u.side === side && kindOf(u).isMaster && phase.kind !== 'idle';
   const options = myMaster ? summonOptions(match) : [];
   const ok = new Set(options.filter((o) => o.ok).map((o) => o.kind.id));
-  const active = myMaster && ok.size > 0;
+  const active = myMaster && ok.size > 0 && !paused;
   return (
-    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.18, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
+    <FloatPanel id="summon" title="Summon" start={{ x: 0.01, y: 0.22, right: true }} active={active} openFor={active ? `${match.clock}|${match.activeUnitId}` : null} className="summon-float">
       <LoadoutGrid side={side} onPick={active ? pickSummon : undefined} canPick={(id) => ok.has(id)} picked={phase.kind === 'summon' ? phase.summonKind : null} />
     </FloatPanel>
   );
@@ -251,6 +267,7 @@ export function EndTurnButton() {
   const anim = useGame((s) => s.anim);
   const busy = useGame((s) => s.busy);
   const endTurn = useGame((s) => s.endTurn);
+  const paused = useGame((s) => s.paused);
   useGame((s) => s.replay);
   useOnline((s) => s.stage);
   const side = viewerSide();
@@ -266,7 +283,7 @@ export function EndTurnButton() {
     );
   return (
     <div className="end-turn-wrap">
-      <button className="end-turn active" disabled={!!anim || busy} onClick={() => endTurn()} title="End this Unit's turn (Space)">
+      <button className="end-turn active" disabled={!!anim || busy || paused} onClick={() => endTurn()} title="End this Unit's turn (Space)">
         END TURN <span className="key">Space</span>
       </button>
     </div>

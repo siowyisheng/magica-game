@@ -13,6 +13,7 @@ import { SIDE_COLORS, spriteFeetOffset, spriteWorldSize, unitFrameTexture } from
 import { deleteMap, exportMapJson, listMaps, parseMapJson, randomMap, saveMap } from '../maps/library';
 import { useGame } from '../store';
 import { MAX_HEIGHT, MAX_SIZE, MIN_HEIGHT, MIN_SIZE, blankDraft, fromMapDef, toMapDef, useEditor, type Spot, type Tool } from './editorStore';
+import { confirmAsk } from '../ui/Confirm';
 
 const TOOLS: { tool: Tool; label: string; key: string; hint: string }[] = [
   { tool: 'plain', label: 'Plain', key: '1', hint: 'Paint Plain. Right-click: Plain.' },
@@ -58,7 +59,7 @@ export function MapEditor() {
     setMessage(m);
     setTimeout(() => setMessage((cur) => (cur === m ? null : cur)), 2500);
   };
-  const confirmDiscard = () => !dirty || window.confirm('Discard unsaved changes?');
+  const confirmDiscard = async () => !dirty || (await confirmAsk('Discard unsaved changes?', 'Discard', true));
 
   const save = (asNew: boolean) => {
     if (!valid) return;
@@ -192,8 +193,8 @@ export function MapEditor() {
           </div>
           <div className="btn-row">
             <button
-              onClick={() => {
-                if (!confirmDiscard()) return;
+              onClick={async () => {
+                if (!(await confirmDiscard())) return;
                 load(blankDraft());
               }}
             >
@@ -201,8 +202,8 @@ export function MapEditor() {
             </button>
             <button
               title="Generate a random fair map: 18 wide, 13–18 tall, 7–12 Magic Stones, mirrored Obstacles"
-              onClick={() => {
-                if (!confirmDiscard()) return;
+              onClick={async () => {
+                if (!(await confirmDiscard())) return;
                 load(fromMapDef(randomMap(), null, false));
               }}
             >
@@ -210,8 +211,8 @@ export function MapEditor() {
             </button>
             <button
               disabled={!draft.id || draft.builtin}
-              onClick={() => {
-                if (!draft.id || !window.confirm(`Delete “${draft.name}”? This cannot be undone.`)) return;
+              onClick={async () => {
+                if (!draft.id || !(await confirmAsk(`Delete “${draft.name}”? This cannot be undone.`, 'Delete', true))) return;
                 deleteMap(draft.id);
                 setLibrary(listMaps());
                 load(blankDraft());
@@ -243,7 +244,7 @@ export function MapEditor() {
               onChange={async (e) => {
                 const f = e.target.files?.[0];
                 e.target.value = '';
-                if (!f || !confirmDiscard()) return;
+                if (!f || !(await confirmDiscard())) return;
                 try {
                   const m = parseMapJson(await f.text());
                   const d = fromMapDef(m, null, false);
@@ -257,7 +258,7 @@ export function MapEditor() {
             />
           </div>
           <button
-            className="play"
+            className="primary"
             disabled={!valid}
             onClick={() => {
               startMatch(map, draft.id && !dirty ? draft.id : undefined);
@@ -267,17 +268,18 @@ export function MapEditor() {
             Play this map
           </button>
 
-          <div className="title">Problems</div>
-          {valid ? <div className="good small">Ready to play.</div> : problems.map((p) => <div key={p} className="bad small">• {p}</div>)}
+          <div className="title">{valid ? 'Status' : 'Problems'}</div>
+          {valid ? <div className="good small">✓ Ready to play</div> : problems.map((p) => <div key={p} className="bad small">• {p}</div>)}
 
           <div className="title">Open</div>
           <div className="map-list">
+            {library.length === 0 && <div className="muted small">No saved maps yet.</div>}
             {library.map((m) => (
               <button
                 key={m.id}
                 className={`map-item ${m.id === draft.id ? 'on' : ''}`}
-                onClick={() => {
-                  if (!confirmDiscard()) return;
+                onClick={async () => {
+                  if (!(await confirmDiscard())) return;
                   load(fromMapDef(m.map, m.id, m.builtin));
                 }}
               >

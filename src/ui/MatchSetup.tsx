@@ -7,7 +7,7 @@ import { listMaps, RANDOM_MAP_ID } from '../maps/library';
 import { isPlayable, listLoadouts } from '../loadouts/library';
 import { HideOmittedToggle, LoadoutStrip, useHideOmitted } from './LoadoutView';
 import { useGame, type MatchSetup as Setup } from '../store';
-import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { StatGrid, hiddenStat } from './Stats';
 import { AlignmentIcon, ElementIcon } from './icons';
 
@@ -46,7 +46,7 @@ export function MatchSetupDialog() {
         <div className="setup-sides">
           {([0, 1] as SideId[]).map((side) => (
             <div key={side} className="setup-side">
-              <div className="side-name" style={{ color: SIDE_COLORS[side] }}>
+              <div className="side-name" style={{ color: SIDE_TEXT_COLORS[side] }}>
                 {SIDE_NAME[side]}
               </div>
               <div className="btn-row">
@@ -142,8 +142,10 @@ export function MatchSetupDialog() {
             Edit Loadouts…
           </button>
           <span className="spacer" />
-          <button onClick={() => setOpen(false)}>Cancel</button>
-          <button className="play" onClick={() => start({ ...setup, mapId })}>
+          <button onClick={() => setOpen(false)} data-escape>
+            Cancel
+          </button>
+          <button className="primary" onClick={() => start({ ...setup, mapId })}>
             Start
           </button>
         </div>

@@ -1,7 +1,7 @@
 import { abilityDisplayName, alignmentBonus, classOf, CLASS_NAME, gradeOf, kindOf, SIGNATURE_LIMIT, signatureStatOf, type SideId } from '../rules';
 import { GradeBadge, GradeText } from './Grade';
 import { useGame } from '../store';
-import { SIDE_COLORS } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { AnimatedSprite } from './AnimatedSprite';
 import { AlignmentIcon, ClassIcon, ElementIcon } from './icons';
 import { StatGrid, STAT_NAME, abilityText, hiddenStat } from './Stats';
@@ -16,7 +16,7 @@ export function FamiliarDetail({ kindId, side, signature = false, compact = fals
   if (compact)
     return (
       <div className="window summon-card compact">
-        <div className="title" style={{ color: SIDE_COLORS[side] }}>
+        <div className="title" style={{ color: SIDE_TEXT_COLORS[side] }}>
           <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} /> {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
           {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
           {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}
@@ -29,7 +29,9 @@ export function FamiliarDetail({ kindId, side, signature = false, compact = fals
           <CostTag cost={k.cost} upkeep={!!match.upkeep} />
         </div>
         <div className="unit-card">
-          <AnimatedSprite kind={k.id} side={side} className="sc-sprite small" />
+          <span className="portrait">
+            <img src={unitIconUrl(k.id, side)} alt="" />
+          </span>
           <div className="muted small">{k.moveTypes.join(' + ')}</div>
         </div>
         <StatGrid stats={k.stats} align={align} hide={hiddenStat(k)} boosted={signature ? signatureStatOf(k) : undefined} />
@@ -41,7 +43,7 @@ export function FamiliarDetail({ kindId, side, signature = false, compact = fals
       <div className="sc-head">
         <AnimatedSprite kind={k.id} side={side} className="sc-sprite" />
         <div>
-          <div className="sc-name" style={{ color: SIDE_COLORS[side] }}>
+          <div className="sc-name" style={{ color: SIDE_TEXT_COLORS[side] }}>
             <GradeBadge grade={gradeOf(k)!} element={k.element} size={22} /> {k.name}
           </div>
           <div className="sc-tags">

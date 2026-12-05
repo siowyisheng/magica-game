@@ -18,7 +18,7 @@ import {
   type SideId,
 } from '../rules';
 import { onlineSide, useGame } from '../store';
-import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
 import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
 import type { UnitKind } from '../rules';
@@ -52,8 +52,8 @@ export function InfoContent() {
   if (placing && !unit && !obstacle) return <FamiliarDetail kindId={(phase as { summonKind: string }).summonKind} side={placing.side} signature={isSignature(match, placing.side, (phase as { summonKind: string }).summonKind)} compact />;
   if (unit) return <UnitCard unitId={unit.id} />;
   if (obstacle) return <ObstacleCard id={obstacle.id} />;
-  // nothing hovered: the last Unit hovered while it lives, else this player's Master
-  const fallback = match.units.find((u) => u.id === last.current) ?? masterOfViewer(match);
+  // nothing hovered: the last Unit hovered while it lives, else this player's Master (else the one standing)
+  const fallback = match.units.find((u) => u.id === last.current) ?? masterOfViewer(match) ?? match.units.find((u) => kindOf(u).isMaster);
   return fallback ? <UnitCard unitId={fallback.id} /> : null;
 }
 
@@ -92,7 +92,7 @@ export function UnitCard({ unitId }: { unitId: number }) {
   const align = alignmentBonus(k.alignment, match.clock);
   return (
     <div className="window summon-card">
-      <div className="title" style={{ color: SIDE_COLORS[u.side] }}>
+      <div className="title" style={{ color: SIDE_TEXT_COLORS[u.side] }}>
         {gradeOf(k) !== null && <GradeBadge grade={gradeOf(k)!} element={k.element} size={20} title={`Grade ${gradeOf(k)}`} />} {k.element && <ElementIcon element={k.element} />} {k.name}{' '}
         {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
         {align !== 0 && <span className={`small ${align > 0 ? 'good' : 'bad'}`}> {align > 0 ? '+' : '−'}{Math.abs(align)}</span>}
@@ -105,15 +105,17 @@ export function UnitCard({ unitId }: { unitId: number }) {
         {!k.isMaster && <CostTag cost={k.cost} upkeep={!!match.upkeep} />}
       </div>
       <div className="unit-card">
-        <img src={unitIconUrl(u.kind, u.side)} alt="" />
+        <span className="portrait">
+          <img src={unitIconUrl(u.kind, u.side)} alt="" />
+        </span>
         <div>
-          <div className={`hp-bar big ${maxHpOf(u) > 10 ? 'master' : ''}`}>
+          <div className={`hp-bar big ${maxHpOf(u) > 10 ? 'master' : ''}`} title={`HP ${u.hp} / ${maxHpOf(u)}`} role="img" aria-label={`HP ${u.hp} of ${maxHpOf(u)}`}>
             {Array.from({ length: maxHpOf(u) }, (_, i) => (
               <span key={i} className={i < u.hp ? (u.side === 0 ? 'on green' : 'on red') : ''} />
             ))}
           </div>
           <div className="muted small">
-            AV {u.av} · {k.moveTypes.join(' + ')}
+            <span title="Action Value: Game Clock minutes until it acts">AV {u.av}</span> · {k.moveTypes.join(' + ')}
             {u.stranded ? ' · STRANDED' : ''}
           </div>
         </div>

@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { ConfirmDialog } from './ui/Confirm';
 import './ui/styles.css';
 import { useGame } from './store';
 import { installAudio } from './audio';
@@ -13,4 +14,10 @@ if (import.meta.env.DEV) Object.assign(window as object, { __game: useGame, __on
 
 installAudio();
 
-createRoot(document.getElementById('root')!).render(<App />);
+// the confirm question sits above every screen
+createRoot(document.getElementById('root')!).render(
+  <>
+    <App />
+    <ConfirmDialog />
+  </>,
+);

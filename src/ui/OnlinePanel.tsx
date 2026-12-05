@@ -2,15 +2,17 @@
 // player, the hidden picks, the Planning Phase, both clocks, Pauses left, Resign,
 // a dropped connection, and the result with its report.
 
+import { TransportIcon } from './Transport';
 import { useEffect, useState } from 'react';
 import { MASTERS, type SideId } from '../rules';
 import { isPlayable, listLoadouts } from '../loadouts/library';
 import { resolveLoadout, useGame } from '../store';
-import { SIDE_COLORS, unitIconUrl } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
 import { ABANDON_MS, clockFace, describeTime, formatSeconds, PAUSES_PER_PLAYER, PAUSE_MAX_MS } from '../online/clock';
 import { canClaimAbandon, claimAbandon, leaveOnline, lockPick, readyUp, resign, useOnline } from '../online/session';
 import { HideOmittedToggle, LoadoutStrip, useHideOmitted } from './LoadoutView';
 import { MasterInfo } from './MatchSetup';
+import { confirmAsk } from './Confirm';
 
 const SIDE_NAME = ['Green', 'Red'];
 
@@ -94,7 +96,7 @@ function Picking() {
     <div className="modal-back">
       <div className="window online-modal picking">
         <div className="title">
-          You play <span style={{ color: SIDE_COLORS[side] }}>{SIDE_NAME[side]}</span>
+          You play <span style={{ color: SIDE_TEXT_COLORS[side] }}>{SIDE_NAME[side]}</span>
           {side === 0 ? ' (you move first)' : ''} against {opponent?.name} · {map?.name} · {describeTime(time)}
         </div>
         <div className="muted small">Pick your Master and Loadout. The other player sees them only once both are locked in.</div>
@@ -124,6 +126,7 @@ function Picking() {
           <span className="spacer" />
           <Leave />
           <button
+            className="primary"
             disabled={mine}
             onClick={() => {
               const l = resolveLoadout(choice);
@@ -148,14 +151,14 @@ function Planning() {
       <div className="title">
         Planning · {formatSeconds((planningEndsAt ?? now) - now)}
         <span className="spacer" />
-        <button disabled={ready[side]} onClick={readyUp}>
+        <button className="primary" disabled={ready[side]} onClick={readyUp}>
           {ready[side] ? 'Ready ✓' : 'Ready'}
         </button>
       </div>
       <div className="planning-sides">
         {([0, 1] as SideId[]).map((s) => (
           <div key={s}>
-            <div className="side-name" style={{ color: SIDE_COLORS[s] }}>
+            <div className="side-name" style={{ color: SIDE_TEXT_COLORS[s] }}>
               {SIDE_NAME[s]} · {s === side ? (me?.name ?? 'You') : opponent?.name} {ready[s] ? '✓' : ''}
             </div>
             {picks[s] && (
@@ -186,15 +189,15 @@ function Clocks() {
         const face = mover === s ? clockFace(banks[s], elapsed, time) : { timer: null, bank: banks[s], out: banks[s] === 0 };
         return (
           <div key={s} className={`clock ${mover === s ? 'on' : ''}`}>
-            <span className="who" style={{ color: SIDE_COLORS[s] }}>
+            <span className="who" style={{ color: SIDE_TEXT_COLORS[s] }}>
               {name(s)}
             </span>
             {face.timer !== null && <span className={`timer ${face.timer <= 3000 ? 'low' : ''}`}>{formatSeconds(face.timer)}</span>}
             <span className={`bank ${face.bank <= 10_000 ? 'low' : ''}`} title="Time Bank">
               +{formatSeconds(face.bank)}
             </span>
-            <span className="muted small" title="Pauses left">
-              ⏸{PAUSES_PER_PLAYER - pausesUsed[s]}
+            <span className="muted small" title="Pauses left" aria-label={`${PAUSES_PER_PLAYER - pausesUsed[s]} Pauses left`}>
+              <TransportIcon name="pause" size={9} /> {PAUSES_PER_PLAYER - pausesUsed[s]}
             </span>
           </div>
         );
@@ -203,8 +206,9 @@ function Clocks() {
       {stage === 'playing' && !result && (
         <div className="btn-row">
           <button
-            onClick={() => {
-              if (window.confirm('Resign this match?')) resign();
+            className="danger"
+            onClick={async () => {
+              if (await confirmAsk('Resign this match?', 'Resign', true)) resign();
             }}
           >
             Resign
@@ -212,8 +216,8 @@ function Clocks() {
         </div>
       )}
       {result && (
-        <div className="online-result">
-          <b>{result.winner === 'draw' ? 'Draw' : result.winner === side ? 'You won' : 'You lost'}</b>
+        <div className={`online-result ${result.winner === 'draw' ? 'draw' : result.winner === side ? 'won' : 'lost'}`}>
+          <b className="outcome">{result.winner === 'draw' ? 'Draw' : result.winner === side ? 'You won' : 'You lost'}</b>
           <span className="muted small">
             {' '}
             · {result.reason === 'master' ? 'a Master fell' : result.reason === 'timeLimit' ? 'Time Limit' : result.reason === 'resign' ? 'resigned' : 'abandoned'}

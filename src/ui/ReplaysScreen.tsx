@@ -16,6 +16,7 @@ import {
   type ReplayMeta,
 } from '../replay/replay';
 import { unitIconUrl } from '../render/sprites';
+import { confirmAsk } from './Confirm';
 
 const when = (t: number) => new Date(t).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const result = (w: ReplayMeta['winner']) => (w === null ? 'unfinished' : w === 'draw' ? 'draw' : `${w === 0 ? 'Green' : 'Red'} won`);
@@ -57,7 +58,11 @@ export function ReplaysScreen() {
           } catch {
             /* unknown kind */
           }
-          return src ? <img key={side} src={src} alt="" /> : null;
+          return src ? (
+            <span key={side} className="face">
+              <img src={src} alt="" />
+            </span>
+          ) : null;
         })}
       </div>
       <div className="replay-text">
@@ -83,7 +88,7 @@ export function ReplaysScreen() {
           return p ? <div className="bad small">Can't be watched: {p}.</div> : null;
         })()}
         <div className="muted small">
-          {m.mapName} · {m.turns} turns · {result(m.winner)} · {when(m.updatedAt)}
+          {m.name ? `${m.mapName} · ` : ''}{m.turns} turns · {result(m.winner)} · {when(m.updatedAt)}
           {m.id === currentId ? ' · the match in progress' : ''}
         </div>
       </div>
@@ -106,8 +111,9 @@ export function ReplaysScreen() {
         <button onClick={() => setRenaming({ id: m.id, name: m.name ?? '' })} title="Name it (also saves it)">Rename</button>
         <button onClick={() => download(m.id)}>Export</button>
         <button
-          onClick={() => {
-            if (!window.confirm(`Delete “${replayTitle(m)}”?`)) return;
+          className="danger"
+          onClick={async () => {
+            if (!(await confirmAsk(`Delete “${replayTitle(m)}”?`, 'Delete', true))) return;
             deleteReplay(m.id);
             refresh();
           }}
@@ -144,7 +150,7 @@ export function ReplaysScreen() {
             }
           }}
         />
-        <button onClick={() => setScreen('game')}>Back to the match</button>
+        <button onClick={() => setScreen('game')}>Back to game</button>
       </div>
       <div className="replay-list">
         <div className="title">Saved</div>
