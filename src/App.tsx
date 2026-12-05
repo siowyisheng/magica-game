@@ -87,7 +87,7 @@ export function App() {
         const close = document.querySelector<HTMLElement>('[data-escape]:not(:disabled)');
         if (close) return close.click();
       }
-      if (document.querySelector('.modal-back, .menu-pop')) return;
+      if (document.querySelector('.modal-back, .menu-pop, [data-menu-open]')) return;
       if (e.code === 'Space') {
         e.preventDefault();
         // a Replay: Watch ▸ on or off; in a match, Space ends the person's turn

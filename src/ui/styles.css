@@ -819,3 +819,8 @@ label:has(> input[type='checkbox']) { display: flex; align-items: center; gap: 2
 .confirm button { min-width: 84px; min-height: 30px; }
 .confirm button.danger { background: #4a1c24; border-color: #c8564a; color: #ffd0c8; font-weight: bold; }
 .confirm button.danger:hover:not(:disabled) { background: #6a2430; border-color: #ff7a6a; }
+/* during a match the menu folds into one Menu button; open, it stacks above that button */
+.menu-col { display: flex; flex-direction: column; gap: 8px; width: 150px; }
+.bottom-menu.foldable .menu-buttons { padding: 8px; background: #0d1020ee; border: 1px solid var(--win-edge); border-radius: 4px; box-shadow: 0 6px 24px #000a; width: auto; }
+.menu-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 32px; }
+.burger { width: 14px; height: 10px; background: linear-gradient(currentColor 0 0) 0 0 / 100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 50% / 100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100% / 100% 2px no-repeat; }

@@ -148,7 +148,10 @@ The Loadout of the Side played at this screen, always on screen: on its Master's
 **Info Panel**:
 The details of the Unit or Obstacle under the pointer, always on screen; with nothing pointed at, the last Unit pointed at. It can be collapsed to its title.
 
-The match screen carries no instructions: no hint line, no how-to text in the panels. The controls are listed in the menu.
+**Menu**:
+The game's other screens and options (new matches, Play Online, Loadouts, Replays, Feedback, Code, Settings). While a match is being played or watched it is folded into one Menu button in the bottom-right corner (M opens it); once the match is over it lies open.
+
+The match screen carries no instructions: no hint line, no how-to text in the panels. The controls are listed in the Menu's Settings.
 
 **Turn Marker**:
 The floating marker over the Unit whose turn it is: gold, under the words YOUR TURN, when a person at this screen plays it; grey for the AI, the online opponent and in Replays.

@@ -75,8 +75,28 @@ export function BottomMenu() {
   const codeBtnRef = useRef<HTMLButtonElement>(null);
   useDismiss(open === 'settings', () => setOpen(null), settingsRef, gearRef);
   useDismiss(open === 'code', () => setOpen(null), codeRef, codeBtnRef);
+  // during a match the buttons fold into one Menu button, so they don't crowd the board
+  const live = useGame((s) => s.match.winner === null || s.replay !== null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useDismiss(live && menuOpen, () => setMenuOpen(false), rootRef);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (e.code !== 'KeyM' || e.repeat || (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT'))) return;
+      if (useGame.getState().screen === 'game' && !document.querySelector('.modal-back')) setMenuOpen((o) => !o);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, []);
+  const folded = live && !menuOpen;
+  // choosing an item closes the menu (Code and Settings open their own popover instead)
+  const pick = (e: React.MouseEvent) => {
+    const b = (e.target as HTMLElement).closest('.menu-btn');
+    if (b && !b.classList.contains('keep')) setMenuOpen(false);
+  };
   return (
-    <div className="bottom-menu">
+    <div className={`bottom-menu ${live ? 'foldable' : ''}`} ref={rootRef} data-menu-open={live && menuOpen ? '' : undefined}>
       {feedback && <FeedbackDialog onClose={() => setFeedback(false)} />}
       {open === 'settings' && (
         <div className="menu-pop window" ref={settingsRef}>
@@ -88,54 +108,63 @@ export function BottomMenu() {
           <CodeEntry onDone={() => setOpen(null)} />
         </div>
       )}
-      <div className="menu-buttons">
-        {!online && (
-          <div className="menu-group">
-            <button className="menu-btn" onClick={() => g().newRandom()} title="You against a Normal AI on a Random Map, the AI's Master and Loadout random">
-              New Random
-            </button>
-            <button className="menu-btn" onClick={() => g().setSetupOpen(true)}>
-              New Match
-            </button>
-            <button className="menu-btn" onClick={() => g().newMatch()} title="The same map, Masters and Loadouts again">
-              Rematch
-            </button>
+      <div className="menu-col">
+        {!folded && (
+          <div className="menu-buttons" onClick={pick}>
+            {!online && (
+              <div className="menu-group">
+                <button className="menu-btn" onClick={() => g().newRandom()} title="You against a Normal AI on a Random Map, the AI's Master and Loadout random">
+                  New Random
+                </button>
+                <button className="menu-btn" onClick={() => g().setSetupOpen(true)}>
+                  New Match
+                </button>
+                <button className="menu-btn" onClick={() => g().newMatch()} title="The same map, Masters and Loadouts again">
+                  Rematch
+                </button>
+              </div>
+            )}
+            <div className="menu-group">
+              <button className="menu-btn" onClick={() => g().setScreen('online')} title="Play someone on another computer">
+                Play Online
+              </button>
+              <button className="menu-btn" onClick={() => g().setScreen('loadouts')}>
+                Loadouts
+              </button>
+              <button className="menu-btn" onClick={() => g().setScreen('replays')}>
+                Watch Replay
+              </button>
+            </div>
+            {dev && (
+              <div className="menu-group">
+                <button className="menu-btn" onClick={openEditor}>
+                  Map Editor
+                </button>
+                <button className="menu-btn" onClick={() => g().setScreen('dev')}>
+                  Dev Tools
+                </button>
+              </div>
+            )}
+            <div className="menu-group">
+              <button className="menu-btn" onClick={() => setFeedback(true)} title="Tell the game's maker about a bug or an idea">
+                Feedback
+              </button>
+              <div className="menu-row">
+                <button className={`menu-btn keep ${open === 'code' ? 'on' : ''}`} ref={codeBtnRef} onClick={() => setOpen(open === 'code' ? null : 'code')} title="Enter a code">
+                  Code
+                </button>
+                <button className={`menu-btn gear keep ${open === 'settings' ? 'on' : ''}`} ref={gearRef} onClick={() => setOpen(open === 'settings' ? null : 'settings')} title="Settings" aria-label="Settings">
+                  ⚙
+                </button>
+              </div>
+            </div>
           </div>
         )}
-        <div className="menu-group">
-          <button className="menu-btn" onClick={() => g().setScreen('online')} title="Play someone on another computer">
-            Play Online
+        {live && (
+          <button className={`menu-btn menu-toggle ${menuOpen ? 'on' : ''}`} onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} title="Menu (M)">
+            <span className="burger" aria-hidden="true" /> Menu
           </button>
-          <button className="menu-btn" onClick={() => g().setScreen('loadouts')}>
-            Loadouts
-          </button>
-          <button className="menu-btn" onClick={() => g().setScreen('replays')}>
-            Watch Replay
-          </button>
-        </div>
-        {dev && (
-          <div className="menu-group">
-            <button className="menu-btn" onClick={openEditor}>
-              Map Editor
-            </button>
-            <button className="menu-btn" onClick={() => g().setScreen('dev')}>
-              Dev Tools
-            </button>
-          </div>
         )}
-        <div className="menu-group">
-          <button className="menu-btn" onClick={() => setFeedback(true)} title="Tell the game's maker about a bug or an idea">
-            Feedback
-          </button>
-          <div className="menu-row">
-            <button className={`menu-btn ${open === 'code' ? 'on' : ''}`} ref={codeBtnRef} onClick={() => setOpen(open === 'code' ? null : 'code')} title="Enter a code">
-              Code
-            </button>
-            <button className={`menu-btn gear ${open === 'settings' ? 'on' : ''}`} ref={gearRef} onClick={() => setOpen(open === 'settings' ? null : 'settings')} title="Settings" aria-label="Settings">
-              ⚙
-            </button>
-          </div>
-        </div>
       </div>
     </div>
   );
@@ -245,6 +274,7 @@ const CONTROLS: [string, string][] = [
   ['Tab / Enter', 'Pick a Familiar'],
   ['Space', 'End Turn'],
   ['P', 'Pause'],
+  ['M', 'Menu'],
 ];
 
 function SoundOptions() {
