@@ -49,6 +49,20 @@ One scripted practice match of the Tutorial, teaching a few related rules. It ma
 The friendly voice of the Tutorial, a Familiar shown beside its speech panel, who tells the player what to try next and explains what just happened.
 _Avoid_: Narrator, tutor, helper
 
+## Campaign
+
+**Campaign**:
+A single-player series of 30 Battles against the AI, played in order: winning a Battle unlocks the next, and any won Battle can be played again. Progress is kept in the browser.
+_Avoid_: Story mode, career
+
+**Battle**:
+One match of the Campaign, on its own hand-built map, which is usually unfair on purpose: different ground and spawn spots for each Side, and often the enemy controlling several Magic Stones at the start. The Battle fixes everything about the enemy (Master, Loadout, Signature, AI difficulty); the player brings any Master and Loadout. It has a name and a short briefing given by the Coach, and it is won only by killing the enemy Master; losing the player's Master, or reaching the Time Limit, loses it.
+_Avoid_: Level (that word belongs to the AI's difficulty), stage, mission
+
+**World Map**:
+The Campaign's fantasy map, on which each Battle is a place joined to the next by a road; won Battles are marked, the next one is open, and the rest are locked.
+_Avoid_: Level select, overworld
+
 ## Online play
 
 **Online Match**:
