@@ -190,6 +190,8 @@ export interface SideState {
   roster?: string[];
   /** The Loadout's Signature Familiar (absent with no Loadout). */
   signature?: string;
+  /** A Campaign Battle's Featured Familiar while this (AI) Side has yet to Summon it. */
+  featured?: string;
 }
 
 export interface MatchState {

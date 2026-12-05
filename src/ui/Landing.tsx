@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { LessonList } from '../tutorial/Coach';
 import { useTutorial } from '../tutorial/tutorial';
+import { campaignCount, useCampaign } from '../campaign/campaign';
 import { AnimatedSprite } from './AnimatedSprite';
 import { Settings as SettingsBody } from './BottomMenu';
 
@@ -15,6 +16,7 @@ export function LandingScreen() {
   const listOpen = useTutorial((s) => s.listOpen);
   const setListOpen = useTutorial((s) => s.setListOpen);
   const done = useTutorial((s) => s.progress.done.length);
+  const won = useCampaign((s) => s.progress.won);
   const winner = useGame((s) => s.match.winner);
   const [settings, setSettings] = useState(false);
   const playRef = useRef<HTMLButtonElement>(null);
@@ -42,6 +44,9 @@ export function LandingScreen() {
           <div className="landing-buttons">
             <button ref={playRef} className="primary landing-play" onClick={() => g().newRandom()} title="You against the AI on a Random Map">
               Play
+            </button>
+            <button onClick={() => useCampaign.getState().open()} title="30 Battles against the AI, on the World Map">
+              Campaign{won.length > 0 ? <span className="muted"> · {campaignCount(won)}</span> : null}
             </button>
             <button onClick={() => setListOpen(true)}>
               Tutorial{done > 0 ? <span className="muted"> · {done} done</span> : null}

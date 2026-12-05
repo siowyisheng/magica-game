@@ -19,6 +19,9 @@ import { useOnline } from './online/session';
 import { LandingScreen } from './ui/Landing';
 import { CoachPanel } from './tutorial/Coach';
 import { useTutorial } from './tutorial/tutorial';
+import { CampaignScreen } from './campaign/CampaignScreen';
+import { battleWon, resumeBattle, useCampaign } from './campaign/campaign';
+import { BATTLES } from './campaign/battles';
 
 function GameOver() {
   const match = useGame((s) => s.match);
@@ -27,8 +30,10 @@ function GameOver() {
   const recordingId = useGame((s) => s.recording?.id);
   const online = useOnline((s) => s.stage !== null);
   const lesson = useTutorial((s) => s.lesson !== null);
+  const battle = useCampaign((s) => s.result);
   // an Online Match shows its result with its clocks; a Lesson, its Lesson complete card
   if (match.winner === null || watching || online || lesson) return null;
+  if (battle) return <BattleOver battle={battle.battle} won={battleWon(match)} recordingId={recordingId} />;
   const won = match.winner === 'draw' ? null : match.winner;
   const masterName = (side: 0 | 1) => {
     const live = match.units.find((u) => u.side === side && kindOf(u).isMaster);
@@ -61,6 +66,39 @@ function GameOver() {
   );
 }
 
+/** A Campaign Battle's end: Continue to the World Map after a win, Retry after a loss. */
+function BattleOver({ battle, won, recordingId }: { battle: number; won: boolean; recordingId?: string }) {
+  const match = useGame((s) => s.match);
+  const { retry, toMap } = useCampaign.getState();
+  const timeUp = match.clock >= match.timeLimit;
+  return (
+    <div className="game-over" onContextMenu={(e) => e.preventDefault()}>
+      <div className="window">
+        <div className="muted">
+          Battle {battle + 1}: {BATTLES[battle].name}
+        </div>
+        <h2 style={{ color: SIDE_TEXT_COLORS[won ? 0 : 1] }}>{won ? 'Victory!' : 'Defeat'}</h2>
+        <div className="muted">{won ? 'The enemy Master has fallen.' : timeUp ? 'The Time Limit was reached before the enemy Master fell.' : 'Your Master has fallen.'}</div>
+        <div className="btn-row">
+          {won ? (
+            <button className="primary" onClick={toMap} autoFocus>
+              Continue
+            </button>
+          ) : (
+            <>
+              <button className="primary" onClick={retry} autoFocus>
+                Retry
+              </button>
+              <button onClick={toMap}>World Map</button>
+            </>
+          )}
+          {recordingId && <button onClick={() => useGame.getState().openReplay(recordingId)}>Watch Replay</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function App() {
   const version = useGame((s) => s.version);
   const tickAi = useGame((s) => s.tickAi);
@@ -80,6 +118,8 @@ export function App() {
   useEffect(() => {
     setReady(true);
     if (joinCodeFromUrl()) return useGame.getState().setScreen('online');
+    // a Campaign Battle being fought carries on
+    if (resumeBattle()) return;
     const t = useTutorial.getState();
     if (!t.progress.seen) return t.start(0, true);
     useGame.getState().openLanding();
@@ -130,6 +170,7 @@ export function App() {
         <MatchSetupDialog />
       </div>
     );
+  if (screen === 'campaign') return <CampaignScreen />;
   if (screen === 'editor') return <MapEditor />;
   if (screen === 'replays') return <ReplaysScreen />;
   if (screen === 'online') return <OnlineScreen />;
