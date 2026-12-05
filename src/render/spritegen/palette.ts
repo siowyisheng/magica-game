@@ -51,9 +51,9 @@ export function sideColors(side: SideId, kindId: string) {
   const shift = (hashStr(kindId) % 17) - 8;
   const h = side === 0 ? 128 + shift : 356 + shift * 0.6;
   return {
-    side: hsl(h, side === 0 ? 0.46 : 0.58, side === 0 ? 0.45 : 0.5),
-    side2: hsl(h + (side === 0 ? 10 : -6), side === 0 ? 0.42 : 0.52, side === 0 ? 0.3 : 0.34),
-    sideL: hsl(h - (side === 0 ? 8 : -12), side === 0 ? 0.5 : 0.62, side === 0 ? 0.66 : 0.7),
+    side: hsl(h, side === 0 ? 0.42 : 0.5, side === 0 ? 0.46 : 0.5),
+    side2: hsl(h + (side === 0 ? 10 : -6), side === 0 ? 0.36 : 0.42, side === 0 ? 0.34 : 0.37),
+    sideL: hsl(h - (side === 0 ? 8 : -12), side === 0 ? 0.44 : 0.54, side === 0 ? 0.66 : 0.7),
   };
 }
 

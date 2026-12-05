@@ -46,6 +46,9 @@ import { EMPOWER_COLOR, EmpowerFx, EntangleRoots, StatusAura, StoneHealFx } from
 import { anchorPositions, anchorSources } from './anchors';
 import { STEP, columnGeo, hexToWorld, HeightEdges, ObstacleView, PitTile, ThemedTile, Water, worldToHex } from './Terrain';
 import { themeOf, type Theme } from './themes';
+import { attackStyle, lungePose } from './attackStyles';
+import { missileLook, missileTexture } from './missiles';
+import { MarkLayer, spawnMark } from './marks';
 
 export { STEP, hexToWorld };
 
@@ -924,6 +927,7 @@ function windupColor(st: { element: keyof typeof ELEMENT_COLORS | null; heal: bo
   return c;
 }
 const windupColors = new Map<string, THREE.Color>();
+const camRight = new THREE.Vector3();
 
 /** Sprite tints for Alignment: aligned by Day, aligned by Night, and at the opposite Time of Day (dull, dark). */
 const ALIGN_DAY = new THREE.Color('#ffe08a');
@@ -1026,18 +1030,24 @@ function UnitView({
     anchorSources.set(`unit:${unit.id}`, mk(scale + 0.3));
     anchorSources.set(`tag:${unit.id}`, mk(scale + 0.55));
     anchorSources.set(`mark:${unit.id}`, mk(scale + 0.6));
+    anchorSources.set(`body:${unit.id}`, mk(lift));
     return () => {
+      anchorSources.delete(`body:${unit.id}`);
       anchorSources.delete(`unit:${unit.id}`);
       anchorSources.delete(`tag:${unit.id}`);
       anchorSources.delete(`mark:${unit.id}`);
     };
-  }, [unit.id, scale, ghost]);
+  }, [unit.id, scale, lift, ghost]);
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const g = group.current;
     if (!g) return;
     const now = performance.now();
     const anim = useGame.getState().anim;
+    // squash and stretch, and a lean, from a melee lunge
+    let sx = 1;
+    let sy = 1;
+    let lean = 0;
     let pos: THREE.Vector3 | null = null;
     let heading: number | null = null;
     const offset = new THREE.Vector3();
@@ -1068,13 +1078,16 @@ function UnitView({
           const b = worldAt(match, st.target);
           const dir = b.sub(a).setY(0).normalize();
           const p = (t - st.t0) / (st.t1 - st.t0);
-          // wind up (pull back), bonk (lunge), recover
-          let d: number;
-          if (p < 0.45) d = -0.38 * easeInOut(p / 0.45);
-          else if (p < 0.6) d = -0.38 + 1.03 * ((p - 0.45) / 0.15);
-          else d = 0.65 * (1 - easeInOut((p - 0.6) / 0.4));
-          offset.addScaledVector(dir, d);
-          offset.y += p < 0.45 ? 0.12 * (p / 0.45) : p < 0.6 ? 0.12 : 0.12 * (1 - (p - 0.6) / 0.4);
+          // this kind's own lunge: windup, the blow at IMPACT, follow-through (attackStyles.ts)
+          const pose = lungePose(attackStyle(unit.kind).lunge, p, t);
+          offset.addScaledVector(dir, pose.d);
+          offset.y += pose.y;
+          offset.x += pose.shake;
+          sx = pose.sx;
+          sy = pose.sy;
+          // lean toward the target as it shows on screen
+          const right = camRight.set(1, 0, 0).applyQuaternion(state.camera.quaternion);
+          lean = -pose.lean * (dir.dot(right) >= 0 ? 1 : -1);
         } else if (st.kind === 'summon' && st.unitId === unit.id && t >= st.t0 && t <= st.t1) {
           const p = (t - st.t0) / (st.t1 - st.t0);
           const { approachEnd, backStart } = SUMMON_PHASES;
@@ -1133,7 +1146,16 @@ function UnitView({
       g.position.y += (ty - g.position.y) * s;
       g.position.z += (tz - g.position.z) * s;
     }
-    if (body.current) body.current.position.set(offset.x, lift + offset.y, offset.z);
+    if (body.current) {
+      // scale about the feet, so a squash stays on the ground
+      body.current.position.set(offset.x, lift + offset.y + (sy - 1) * (lift - 0.05), offset.z);
+      body.current.scale.set(size * sx, size * sy, 1);
+    }
+    if (bodyMat.current) bodyMat.current.rotation = lean;
+    if (outline.current && outlineMat.current) {
+      outline.current.scale.set(size * sx, size * sy, 1);
+      outlineMat.current.rotation = lean;
+    }
     // ground shadow: stays on the ground, shrinks with height
     const groundY = topY(match, worldToHex(g.position.x, g.position.z));
     // the selection ring and facing arrow stay on the ground under a flyer
@@ -1141,15 +1163,18 @@ function UnitView({
     if (arrow.current) arrow.current.position.y = 0.03 + down;
     if (ring.current) ring.current.position.y = 0.04 + down;
     if (shadow.current && shadowMat.current) {
-      const ground = groundY;
-      const alt = g.position.y - ground;
-      // a soft shadow under every Unit, on the ground; smaller and fainter the higher it flies
+      // the shadow follows the body: under it as it lunges, leaps or shakes, on whatever
+      // ground is below that point (a neighbouring hex can be higher or lower)
+      const ground = topY(match, worldToHex(g.position.x + offset.x, g.position.z + offset.z));
+      const alt = g.position.y + offset.y - ground;
+      // a soft shadow under every Unit, on the ground; smaller and fainter the higher it is
       shadow.current.visible = !ghost;
       if (shadow.current.visible) {
         const up = Math.max(0, alt);
-        shadow.current.position.set(0, ground - g.position.y + 0.04, 0);
+        shadow.current.position.set(offset.x, ground - g.position.y + 0.04, offset.z);
         const sc = Math.max(0.45, 1 - up * 0.25);
-        shadow.current.scale.set(sc, 1, sc * 0.8);
+        // spreads with a squash, narrows with a stretch
+        shadow.current.scale.set(sc * sx, 1, sc * 0.8 * Math.min(1.2, sx));
         shadowMat.current.opacity = Math.max(0.12, 0.38 - up * 0.12) * (1 - fade);
       }
     }
@@ -1315,6 +1340,95 @@ function Units() {
 // ---------- projectiles ----------
 
 function Projectile({ step }: { step: Extract<AnimStep, { kind: 'projectile' }> }) {
+  const missile = attackStyle(step.by).missile;
+  return missile ? <MissileShot step={step} missile={missile} /> : <PlainProjectile step={step} />;
+}
+
+/** Afterimages trailing a missile, each this far behind it (fraction of the flight). */
+const TRAIL = [0.035, 0.07, 0.105];
+
+/** A kind's own missile: its picture flies the arc, turning, spinning or wobbling, with a glow and a fading trail. */
+function MissileShot({ step, missile }: { step: Extract<AnimStep, { kind: 'projectile' }>; missile: NonNullable<ReturnType<typeof attackStyle>['missile']> }) {
+  const match = useGame((s) => s.match);
+  const ref = useRef<THREE.Sprite>(null);
+  const mat = useRef<THREE.SpriteMaterial>(null);
+  const glow = useRef<THREE.Sprite>(null);
+  const trail = useRef<(THREE.Sprite | null)[]>([]);
+  const look = useMemo(() => missileLook(missile), [missile]);
+  const tex = useMemo(() => missileTexture(missile), [missile]);
+  const trailMats = useMemo(
+    () => TRAIL.map(() => new THREE.SpriteMaterial({ map: tex, color: look.trail ?? '#ffffff', transparent: true, opacity: 0, depthTest: false, blending: THREE.AdditiveBlending, depthWrite: false })),
+    [tex, look.trail],
+  );
+  const a = useMemo(() => worldAt(match, step.from).add(new THREE.Vector3(0, 0.7, 0)), [match, step.from]);
+  const b = useMemo(() => worldAt(match, step.to).add(new THREE.Vector3(0, 0.7, 0)), [match, step.to]);
+  useFrame(({ camera }) => {
+    const anim = useGame.getState().anim;
+    const sp = ref.current;
+    if (!sp || !anim) return;
+    const t = animElapsed(anim);
+    const p = (t - step.t0) / (step.t1 - step.t0);
+    const on = p >= 0 && p <= 1;
+    sp.visible = on;
+    if (glow.current) glow.current.visible = on && !!look.glow;
+    if (!on) {
+      for (const tr of trail.current) if (tr) tr.visible = false;
+      return;
+    }
+    const arc = step.high ? 1.2 + 0.35 * a.distanceTo(b) : 0;
+    const at = (q: number, out: THREE.Vector3) => {
+      out.copy(a).lerp(b, q).setY(a.y + (b.y - a.y) * q + 4 * q * (1 - q) * arc);
+      if (look.wobble) out.y += Math.sin(q * 18 + step.t0) * look.wobble * Math.sin(Math.PI * q);
+      return out;
+    };
+    const cur = at(p, new THREE.Vector3());
+    // the on-screen heading, for missiles that turn along their flight
+    const s0 = cur.clone().project(camera);
+    const s1 = at(Math.min(1, p + 0.02), new THREE.Vector3()).project(camera);
+    const heading = Math.atan2(s1.y - s0.y, s1.x - s0.x);
+    // it pops out at full size at launch, and swells a little as it lands
+    const grow = Math.min(1, p / 0.12) * (1 + 0.15 * Math.max(0, (p - 0.85) / 0.15));
+    const size = look.size * grow;
+    const rot = look.orient ? heading : look.spin ? t * look.spin : 0;
+    sp.position.copy(cur);
+    sp.scale.set(size, size, 1);
+    if (mat.current) mat.current.rotation = rot;
+    if (glow.current) {
+      glow.current.position.copy(cur);
+      const g = size * 1.6 * (1 + 0.1 * Math.sin(t * 0.04));
+      glow.current.scale.set(g, g, 1);
+    }
+    TRAIL.forEach((lag, i) => {
+      const tr = trail.current[i];
+      if (!tr) return;
+      const q = p - lag;
+      tr.visible = !!look.trail && q > 0;
+      if (!tr.visible) return;
+      at(q, tr.position);
+      const k = 1 - (i + 1) / (TRAIL.length + 1);
+      tr.scale.set(size * (0.6 + 0.35 * k), size * (0.6 + 0.35 * k), 1);
+      trailMats[i].rotation = look.orient ? heading : look.spin ? (t - lag * (step.t1 - step.t0)) * look.spin : 0;
+      trailMats[i].opacity = 0.5 * k;
+    });
+  });
+  return (
+    <>
+      {look.glow && (
+        <sprite ref={glow} visible={false} raycast={() => null} renderOrder={19}>
+          <spriteMaterial map={lightTex} color={look.glow} transparent opacity={0.55} blending={THREE.AdditiveBlending} depthTest={false} depthWrite={false} />
+        </sprite>
+      )}
+      {TRAIL.map((_, i) => (
+        <sprite key={i} ref={(el) => (trail.current[i] = el)} visible={false} material={trailMats[i]} raycast={() => null} renderOrder={19} />
+      ))}
+      <sprite ref={ref} visible={false} raycast={() => null} renderOrder={20}>
+        <spriteMaterial ref={mat} map={tex} transparent depthTest={false} />
+      </sprite>
+    </>
+  );
+}
+
+function PlainProjectile({ step }: { step: Extract<AnimStep, { kind: 'projectile' }> }) {
   const match = useGame((s) => s.match);
   const ref = useRef<THREE.Sprite>(null);
   const mat = useRef<THREE.SpriteMaterial>(null);
@@ -1573,10 +1687,22 @@ function BurstFx({ step }: { step: Extract<AnimStep, { kind: 'burst' }> }) {
   const color = useMemo(() => new THREE.Color(step.element ? ELEMENT_COLORS[step.element] : '#c9b8f0').lerp(new THREE.Color('#ffffff'), 0.25), [step.element]);
   // hex centres are √3 apart: the wave reaches the far edge of the outer ring
   const maxR = (step.radius + 0.5) * Math.sqrt(3);
+  const marked = useRef(false);
   useFrame(() => {
     const anim = useGame.getState().anim;
     if (!anim || !ring.current || !flash.current) return;
     const p = (animElapsed(anim) - step.t0) / (step.t1 - step.t0);
+    // the caster's own mark, flung out around the wave (flames, bolts, cracks)
+    if (step.by && !marked.current && p >= 0.3) {
+      marked.current = true;
+      const mark = attackStyle(step.by).mark;
+      const n = 4 + 2 * step.radius;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const r = maxR * 0.55;
+        spawnMark(mark, new THREE.Vector3(centre.x + Math.cos(a) * r, centre.y + (mark === 'quake' ? 0.5 : 0.35), centre.z + Math.sin(a) * r), step.element);
+      }
+    }
     const on = p >= 0 && p <= 1;
     ring.current.visible = flash.current.visible = on;
     if (!on) return;
@@ -1643,9 +1769,11 @@ function WindupFx({ step }: { step: Extract<AnimStep, { kind: 'windup' }> }) {
       }
     }
   });
-  if (step.style === 'draw') return null;
+  const missile = step.style !== 'gather' && !!attackStyle(step.by).missile;
+  if (step.style === 'draw') return missile ? <WindupMissile step={step} at={at} /> : null;
   return (
     <>
+      {missile && <WindupMissile step={step} at={at} />}
       <sprite ref={orb} visible={false} position={[at.x, at.y + 0.75, at.z]} raycast={() => null} renderOrder={21}>
         <spriteMaterial ref={orbMat} map={lightTex} color={color} transparent opacity={0} blending={THREE.AdditiveBlending} depthTest={false} depthWrite={false} />
       </sprite>
@@ -1654,6 +1782,59 @@ function WindupFx({ step }: { step: Extract<AnimStep, { kind: 'windup' }> }) {
         <meshBasicMaterial ref={ringMat} color={color} transparent opacity={0} depthTest={false} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
     </>
+  );
+}
+
+/** As a blow lands: the attacker's mark on each unit hit (drawn by MarkLayer). */
+function HitMarks({ step }: { step: Extract<AnimStep, { kind: 'hit' }> }) {
+  const fired = useRef(false);
+  useFrame(() => {
+    const anim = useGame.getState().anim;
+    if (!anim || fired.current || animElapsed(anim) < step.t0) return;
+    fired.current = true;
+    const mark = attackStyle(step.by).mark;
+    const element = step.by ? kindOf(step.by).element : null;
+    for (const id of step.unitIds) {
+      const at = anchorSources.get(`body:${id}`)?.();
+      if (at) spawnMark(mark, at, element);
+    }
+  });
+  return null;
+}
+
+/** The missile forming at the launch point during the windup: it grows, shimmering, aimed at the target. */
+function WindupMissile({ step, at }: { step: Extract<AnimStep, { kind: 'windup' }>; at: THREE.Vector3 }) {
+  const match = useGame((s) => s.match);
+  const missile = attackStyle(step.by).missile!;
+  const look = useMemo(() => missileLook(missile), [missile]);
+  const tex = useMemo(() => missileTexture(missile), [missile]);
+  const ref = useRef<THREE.Sprite>(null);
+  const mat = useRef<THREE.SpriteMaterial>(null);
+  const target = useMemo(() => worldAt(match, step.target).add(new THREE.Vector3(0, 0.7, 0)), [match, step.target]);
+  useFrame(({ camera }) => {
+    const anim = useGame.getState().anim;
+    const sp = ref.current;
+    if (!anim || !sp || !mat.current) return;
+    const t = animElapsed(anim);
+    const p = (t - step.t0) / (step.t1 - step.t0);
+    // it appears a little into the windup, and is whole as the shot leaves
+    sp.visible = p >= 0.2 && p <= 1;
+    if (!sp.visible) return;
+    const k = easeOut((p - 0.2) / 0.8);
+    const s = look.size * (0.3 + 0.7 * k) * (1 + 0.05 * Math.sin(t * 0.08));
+    sp.scale.set(s, s, 1);
+    sp.position.set(at.x, at.y + 0.75 + 0.05 * k, at.z);
+    if (look.orient) {
+      const s0 = sp.position.clone().project(camera);
+      const s1 = target.clone().project(camera);
+      mat.current.rotation = Math.atan2(s1.y - s0.y, s1.x - s0.x);
+    } else mat.current.rotation = look.spin ? t * look.spin * 2 : 0;
+    mat.current.opacity = Math.min(1, (p - 0.2) * 4);
+  });
+  return (
+    <sprite ref={ref} visible={false} raycast={() => null} renderOrder={22}>
+      <spriteMaterial ref={mat} map={tex} transparent opacity={0} depthTest={false} />
+    </sprite>
   );
 }
 
@@ -1682,6 +1863,8 @@ function Projectiles() {
           <SummonFx key={`${anim.start}:${i}`} step={st} />
         ) : st.kind === 'burst' ? (
           <BurstFx key={`${anim.start}:${i}`} step={st} />
+        ) : st.kind === 'hit' ? (
+          <HitMarks key={`${anim.start}:${i}`} step={st} />
         ) : st.kind === 'windup' ? (
           <WindupFx key={`${anim.start}:${i}`} step={st} />
         ) : st.kind === 'empower' ? (
@@ -1754,6 +1937,7 @@ function Scene() {
       <Highlights />
       <Units />
       <Projectiles />
+      <MarkLayer />
       <Projector />
     </>
   );

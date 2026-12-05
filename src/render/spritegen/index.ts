@@ -1,13 +1,17 @@
 // Renders a unit kind's sprite frames (pure; returns RGBA pixels).
 
-import { Model, type Pose } from './model';
+import { Model, heroic, type Pose } from './model';
 import { rasterize } from './render';
 import { shade } from './shade';
 import { paletteFor, type ElementKey, type SideId } from './palette';
 import { DESIGNS } from './designs';
 
-/** Model yaw of the three drawn views: front three-quarter (SE), profile (E), back three-quarter (NE). */
-export const VIEW_YAWS = [Math.PI / 6, Math.PI / 2, (5 * Math.PI) / 6] as const;
+/**
+ * Model yaw of the three drawn views: front three-quarter (SE), side (E) and back
+ * three-quarter (NE). The side view is turned a little toward the camera (72°, not a
+ * flat 90° profile) so a figure facing sideways still shows depth and its front.
+ */
+export const VIEW_YAWS = [Math.PI / 6, 0.4 * Math.PI, (5 * Math.PI) / 6] as const;
 export type ViewIndex = 0 | 1 | 2;
 
 /**
@@ -46,6 +50,7 @@ export function buildModel(kindId: string, frame: FrameIndex): Model {
   const m = new Model();
   const design = DESIGNS[kindId] ?? DESIGNS.sigil;
   design.build(m, { ...FRAME_POSES[frame], frame });
+  heroic(m);
   return m;
 }
 
