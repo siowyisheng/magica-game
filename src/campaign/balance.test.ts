@@ -1,5 +1,6 @@
 // How winnable each Battle is: the AI plays the player's Side, with a random Master and
-// the Collection a player would have at that Battle, against the Battle's enemy.
+// the Collection a player would have at that Battle, against the Battle's enemy (at the
+// enemy's own level: Hard from Battle 16, as a player who has come that far should be).
 // Slow, so it only runs when asked:
 //   BALANCE=1 BATTLES=0-5 GAMES=4 npx vitest run src/campaign/balance.test.ts
 // Each game prints one line: the Battle, the Master, the result and the length.
@@ -7,7 +8,7 @@
 import { describe, expect, it } from 'vitest';
 import { chooseAction } from '../ai/ai';
 import { applyTurn, kindOf, MASTERS, type MatchState } from '../rules';
-import { battleWon, startBattle } from './battle';
+import { battleWon, isHard, startBattle } from './battle';
 import { BATTLES } from './battles';
 import { collectionBefore } from './collection';
 
@@ -42,6 +43,8 @@ describe.runIf(run)('Campaign balance', () => {
       for (let g = 0; g < games; g++) {
         const master = MASTERS[(b * 7 + g * 13) % MASTERS.length].id;
         const m = startBattle(BATTLES[b], b, playerArmy(b, master), 1000 + g * 77 + b, true);
+        // against the Hard AI, a player who plays as well as it does
+        if (isHard(b)) m.sides[0].aiLevel = 'hard';
         const t0 = Date.now();
         const end = play(m);
         const won = battleWon(end);
