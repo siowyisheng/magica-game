@@ -548,8 +548,7 @@ export const BATTLES: Battle[] = [
     master: 'magus',
     signature: 'pyromancer',
     clock: 600,
-    enemyMana: 10,
-    garrison: { a: 'golem' },
+    garrison: { a: 'salamander' },
     map: [
       '_ _ . . . . . . . . . . . . . . . . _',
       ' _ . . . . . . . . . , , . . . . 2 . _',
