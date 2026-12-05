@@ -39,11 +39,11 @@ The screen the site opens on (after the Tutorial, on a first visit): the title, 
 _Avoid_: Title screen, home, main menu
 
 **Tutorial**:
-A short series of Lessons that teaches the rules a player needs to play. It starts by itself on a player's first visit, with a small Skip link; finishing or skipping it marks the first visit done, and leads to the Landing Screen. It can be played again from the Landing Screen. The only place the match screen gives instructions.
+A short series of Lessons that teaches the rules a player needs to play. It starts by itself on a player's first visit, with a small Skip link; finishing or skipping it marks the first visit done, and leads to the Landing Screen. On a first visit its Lessons run in order, with a short card between them; later, the Landing Screen lists the Lessons, ticking off those finished, and any can be played again. The only place the match screen gives instructions.
 _Avoid_: Onboarding, intro, guide
 
 **Lesson**:
-One scripted practice match of the Tutorial, teaching a few related rules. It may start from any position (a midgame board, say), on a small hand-built map, against an opponent whose moves are scripted rather than chosen by the AI.
+One scripted practice match of the Tutorial, teaching a few related rules. It may start from any position (a midgame board, say), on a small hand-built map, against an opponent whose moves are scripted rather than chosen by the AI. It is a run of **Steps**: the Coach asks for one thing, and only that thing can be done (Undo aside), then explains what happened. Its last Step is a short goal played freely against a harmless AI. A Lesson can't be lost, and can be restarted at any time.
 
 **Coach**:
 The friendly voice of the Tutorial, a Familiar shown beside its speech panel, who tells the player what to try next and explains what just happened.
