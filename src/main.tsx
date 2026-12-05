@@ -14,6 +14,8 @@ loadLocalBalance();
 
 // Debug/automation hook (dev only).
 if (import.meta.env.DEV) Object.assign(window as object, { __game: useGame, __online: useOnline, __tutorial: { useTutorial, LESSONS, at }, __campaign: { useCampaign } });
+// dev only: render a Track offline (scripts and listening checks)
+if (import.meta.env.DEV) void import('./audio/music').then((m) => import('./audio/tracks').then((t) => Object.assign(window as object, { __music: { renderTrack: m.renderTrack, TRACKS: t.TRACKS } })));
 
 installAudio();
 
