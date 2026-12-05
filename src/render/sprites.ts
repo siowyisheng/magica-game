@@ -254,6 +254,68 @@ export function unitIconUrl(kindId: string, side: SideId): string {
   return unitFrameUrl(kindId, side, 0, 5, ICON_BOX[0], ICON_BOX[1]);
 }
 
+const portraitCache = new Map<string, string>();
+
+/**
+ * A Master's portrait: its sprite zoomed onto the head. The head is found from the
+ * picture itself: the body's centre line, then the topmost pixels near that line,
+ * so raised arms, staffs and wings don't pull the crop away from the face.
+ */
+export function unitPortraitUrl(kindId: string, side: SideId, boxW = 120, boxH = 150): string {
+  const key = `${kindId}|${side}|${boxW}|${boxH}`;
+  const hit = portraitCache.get(key);
+  if (hit) return hit;
+  const ps = 1;
+  const src = baseCanvas(kindId, side, 0, 0, ps);
+  const b = frameBounds(kindId, side, 0, ps);
+  const d = src.getContext('2d')!.getImageData(0, 0, src.width, src.height).data;
+  const solid = (x: number, y: number) => x >= 0 && x < src.width && d[(y * src.width + x) * 4 + 3] > 0;
+  const H = b.y1 - b.y0 + 1;
+  // the body's centre line: the middle of the figure across its waist
+  let sx = 0;
+  let n = 0;
+  for (let y = b.y0 + Math.round(H * 0.4); y <= b.y0 + Math.round(H * 0.65); y++)
+    for (let x = b.x0; x <= b.x1; x++)
+      if (solid(x, y)) {
+        sx += x;
+        n++;
+      }
+  const cx = n ? sx / n : (b.x0 + b.x1) / 2;
+  // the head's top: the first row with pixels close to the centre line
+  const near = Math.max(2, Math.round(H * 0.06));
+  let top = b.y0;
+  find: for (let y = b.y0; y < b.y0 + H / 2; y++)
+    for (let x = Math.round(cx - near); x <= Math.round(cx + near); x++)
+      if (solid(x, y)) {
+        top = y;
+        break find;
+      }
+  // the head's middle: the pixels just below its top, near the centre line
+  const headH = Math.round(H * 0.16);
+  let hx = 0;
+  let hn = 0;
+  for (let y = top; y < top + headH; y++)
+    for (let x = Math.round(cx - headH); x <= Math.round(cx + headH); x++)
+      if (solid(x, y)) {
+        hx += x;
+        hn++;
+      }
+  const mid = hn ? hx / hn : cx;
+  // head and shoulders fill the frame
+  const cropH = H * 0.5;
+  const cropW = (cropH * boxW) / boxH;
+  const sy = top - cropH * 0.06;
+  const cv = document.createElement('canvas');
+  cv.width = boxW;
+  cv.height = boxH;
+  const ctx = cv.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(src, mid - cropW / 2, sy, cropW, cropH, 0, 0, boxW, boxH);
+  const u = cv.toDataURL();
+  portraitCache.set(key, u);
+  return u;
+}
+
 /** Sprite world height for a kind: bigger overall, and larger with Cost and average defense. */
 export function spriteScale(kindId: string): number {
   const k = kindOf(kindId);

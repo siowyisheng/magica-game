@@ -34,7 +34,7 @@ import { useOnline } from '../online/session';
 import { useUiFocus } from '../tutorial/tutorial';
 import { loadIdentity } from '../online/api';
 import { animElapsed } from '../anim';
-import { ELEMENT_COLORS, SIDE_COLORS, SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
+import { ELEMENT_COLORS, SIDE_COLORS, SIDE_TEXT_COLORS, unitIconUrl, unitPortraitUrl } from '../render/sprites';
 import { ClassIcon, Icon } from './icons';
 import { SignatureStar } from './LoadoutView';
 import { useLoadoutHover } from './HoverCard';
@@ -280,7 +280,7 @@ function SideHud({ side }: { side: SideId }) {
             if (!own) setLoadoutOpen((o) => !o);
           }}
         >
-          {portraitKind && <img src={unitIconUrl(portraitKind, side)} alt="" />}
+          {portraitKind && <img src={unitPortraitUrl(portraitKind, side)} alt="" />}
         </div>
         <div className="hud-army" title="Army Value: the total Cost of this Side's Familiars on the map">
           <span className="lbl">ARMY</span>

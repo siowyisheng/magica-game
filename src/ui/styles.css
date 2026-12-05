@@ -467,11 +467,8 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
   background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--side) 55%, #000) 0%, #0b0d16 75%);
   border: 2px solid var(--side); border-radius: 6px; box-shadow: 0 0 8px color-mix(in srgb, var(--side) 60%, transparent), inset 0 0 0 1px #000;
 }
-/* the sprite fills the frame's height (its icon has room around the figure) */
-.hud-face img {
-  position: absolute; left: 50%; bottom: -10px; height: 165%; width: auto; transform: translateX(-50%);
-  image-rendering: pixelated;
-}
+/* the portrait is already cropped to the Master's head and shoulders */
+.hud-face img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .hud-army {
   display: flex; flex-direction: column; align-items: center; text-align: center; width: 100%;
   font: 900 20px/1 'Trebuchet MS', sans-serif; letter-spacing: 0.02em; color: #fff3c4;
