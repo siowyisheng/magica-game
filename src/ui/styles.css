@@ -760,6 +760,8 @@ button.danger:hover:not(:disabled) { background: #5a2028; border-color: #ff7a6a;
   position: absolute; left: 50%; bottom: -6px; width: auto; height: 150%; transform: translateX(-50%);
   image-rendering: pixelated; border: none; background: none;
 }
+/* a Master's portrait is already cropped to its head and shoulders, as in the HUD */
+.unit-card .portrait.face img { left: 0; top: 0; bottom: auto; width: 100%; height: 100%; object-fit: cover; object-position: top; transform: none; }
 .unit-card > div { flex: 1; min-width: 0; }
 .info-panel .unit-card { gap: 6px; }
 .info-panel .stat-grid { margin: 4px 0; }
