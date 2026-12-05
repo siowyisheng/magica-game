@@ -18,7 +18,7 @@ import {
   type SideId,
 } from '../rules';
 import { onlineSide, useGame } from '../store';
-import { SIDE_TEXT_COLORS, unitIconUrl } from '../render/sprites';
+import { SIDE_TEXT_COLORS, unitIconUrl, unitPortraitUrl } from '../render/sprites';
 import { AlignmentIcon, ClassIcon, ElementIcon, Icon } from './icons';
 import { STAT_NAME, StatGrid, abilityText, hiddenStat } from './Stats';
 import type { UnitKind } from '../rules';
@@ -105,8 +105,8 @@ export function UnitCard({ unitId }: { unitId: number }) {
         {!k.isMaster && <CostTag cost={k.cost} upkeep={!!match.upkeep} />}
       </div>
       <div className="unit-card">
-        <span className="portrait">
-          <img src={unitIconUrl(u.kind, u.side)} alt="" />
+        <span className={`portrait ${k.isMaster ? 'face' : ''}`}>
+          <img src={k.isMaster ? unitPortraitUrl(u.kind, u.side) : unitIconUrl(u.kind, u.side)} alt="" />
         </span>
         <div>
           <div className={`hp-bar big ${maxHpOf(u) > 10 ? 'master' : ''}`} title={`HP ${u.hp} / ${maxHpOf(u)}`} role="img" aria-label={`HP ${u.hp} of ${maxHpOf(u)}`}>
