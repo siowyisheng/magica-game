@@ -56,6 +56,8 @@ export interface Ramp {
   ink: RGB;
   /** Ink for lines between parts, inside the silhouette. */
   line: RGB;
+  /** Core shadow, on the side turned fully away from the light. */
+  deep: RGB;
   shadow: RGB;
   base: RGB;
   light: RGB;
@@ -78,6 +80,7 @@ export function makeRamp(hex: string, emissive = false, glossy = false): Ramp {
     return {
       ink,
       line: shadow,
+      deep: shadow,
       shadow,
       base: hexToRgb(hex),
       light: hslToRgb([hueToward(h, 55, 14), s, Math.min(0.9, l + (1 - l) * 0.35)]),
@@ -93,6 +96,7 @@ export function makeRamp(hex: string, emissive = false, glossy = false): Ramp {
     ink,
     // lines inside the figure are softer than its outline
     line: mix(ink, shadow, 0.45),
+    deep: hslToRgb([grey ? h : hueToward(h, 255, 16), grey ? s + 0.04 : Math.min(1, s * 1.02 + 0.05), l * 0.64]),
     shadow,
     base: hexToRgb(hex),
     light: hslToRgb([grey ? h : hueToward(h, 55, 6), s * 0.95, Math.min(0.92, l + (1 - l) * 0.24)]),
@@ -156,7 +160,7 @@ export function shade(gb: GBuffer, palette: Palette, o: ShadeOpts): Uint8Clamped
         c = flat ? r.base : n[2] > 0.94 ? r.hi : n[2] > 0.78 ? r.light : n[2] > 0.4 ? r.base : r.shadow;
       } else {
         const d = n[0] * LIGHT[0] + n[1] * LIGHT[1] + n[2] * LIGHT[2];
-        c = d > 0.7 ? r.light : d > 0.1 ? r.base : r.shadow;
+        c = d > 0.7 ? r.light : d > 0.1 ? r.base : d > -0.4 ? r.shadow : r.deep;
         if (r.glossy) {
           const sp = n[0] * HALF[0] + n[1] * HALF[1] + n[2] * HALF[2];
           if (sp > 0.965) c = r.hi;
@@ -263,7 +267,7 @@ function drawDecal(d: ScreenDecal, palette: Palette, blink: boolean, big: boolea
     return;
   }
   const iris = palette(d.color ?? 'iris');
-  const style = d.style ?? 'anime';
+  const style = d.style === 'glint' ? 'glow' : d.style === 'snake' ? 'slit' : (d.style ?? 'anime');
   // patterns: L lash/ink, I iris, D iris dark, H highlight, W light iris, . none
   let rows: string[];
   if (blink && style !== 'glow') {
@@ -311,25 +315,30 @@ function drawDecal(d: ScreenDecal, palette: Palette, blink: boolean, big: boolea
  */
 const EYES_HD: Record<string, string[]> = {
   // sharp, narrowed hero eyes: a heavy upper lash flicking out, a tall dark iris, little white
-  anime: ['....LLL', '.LLLLLL', 'LHHIPIL', '.HIIPIL', '.DIWWIL', '..LLLL.'],
+  // small hero eyes for people five heads tall: a lash line over a tall iris, no outline box
+  anime: ['.LLLL', 'LHIPL', '.IIPW', '..WW.'],
   // a predator's glare: the lid slants down to the nose, the iris peers from under it
   beast: ['.....LLL', '..LLLLL.', 'LLIIHIL.', 'LIPPIWL.', '.LIIWL..', '..LL....'],
   slit: ['.....LL', '..LLLL.', 'LLWIPIL', '.LIIPWL', '..LLLL.'],
   // a burning slash set in a dark socket
   glow: ['......LL', '...LLLHL', '.LLWHHHL', 'LIWWWHL.', 'LIIWWL..', '.LLL....'],
   dot: ['.LLL.', 'LHHLL', 'LHLLL', 'LLLLL', '.LLL.'],
+  glint: ['...LH', '.LHWW', 'LWWI.', '.LL..'],
+  snake: ['.LLLL', 'LWIPL', '.IIPW', '..LL.'],
 };
 const BLINK_HD: Record<string, string[]> = {
   anime: ['........', '.LLLLLLL'],
   beast: ['.....LLL', 'LLLLLL..'],
   slit: ['.....LL', 'LLLLL..'],
   dot: ['LLLLL'],
+  snake: ['.....', 'LLLLL'],
 };
 
 function drawEyeHD(d: ScreenDecal, palette: Palette, blink: boolean, ds: number, put: (x: number, y: number, c: RGB, a?: number) => void) {
   const iris = palette(d.color ?? 'iris');
   const style = d.style ?? 'anime';
-  let rows = blink && style !== 'glow' ? BLINK_HD[style] : EYES_HD[style];
+  const glows = style === 'glow' || style === 'glint';
+  let rows = blink && !glows ? BLINK_HD[style] : EYES_HD[style];
   // the eye on the left of the screen is the mirror image
   const mirror = d.vn[0] < -0.08;
   if (mirror) rows = rows.map((r) => [...r].reverse().join(''));
@@ -342,7 +351,7 @@ function drawEyeHD(d: ScreenDecal, palette: Palette, blink: boolean, ds: number,
   const y0 = Math.round(d.y - (rows.length * k) / 2);
   const sclera: RGB = [246, 242, 236];
   // brows: one or two rows above the eye, slanted by the mood
-  if (d.mood && !(style === 'glow' && d.mood === 'calm')) {
+  if (d.mood && !(glows && d.mood === 'calm')) {
     let b = BROWS[d.mood];
     if (mirror) b = b.map((r) => [...r].reverse().join(''));
     if (side) b = b.map((r) => (mirror ? r.slice(0, r.length - 2) : r.slice(2)));
@@ -368,13 +377,13 @@ function drawEyeHD(d: ScreenDecal, palette: Palette, blink: boolean, ds: number,
 
 /** Brows over the eye on the right of the screen (inner corner on the left). */
 const BROWS: Record<string, string[]> = {
-  calm: ['.LLLLLL'],
+  calm: ['.LLLL'],
   // knitted down toward the nose
-  fierce: ['....LLL', 'LLLL...'],
-  smug: ['...LLLL', 'LLL....'],
-  sad: ['LLLL....', '...LLLL.'],
-  surprised: ['.LLLLLL.', 'L......L'],
-  happy: ['.LLLLLL.', 'L......L'],
+  fierce: ['...LL', 'LLL..'],
+  smug: ['..LLL', 'LL...'],
+  sad: ['LLL..', '...L.'],
+  surprised: ['.LLL.', 'L...L'],
+  happy: ['.LLL.', 'L...L'],
 };
 
 /** Mouths (and the nose) on high-resolution sprites. R: inside of the mouth. */

@@ -35,7 +35,8 @@ export interface Poly {
 
 export type Part = Sphere | Ellipsoid | Poly;
 
-export type EyeStyle = 'anime' | 'beast' | 'slit' | 'glow' | 'dot';
+/** glint and snake are the person-sized versions of glow and slit. */
+export type EyeStyle = 'anime' | 'beast' | 'slit' | 'glow' | 'dot' | 'glint' | 'snake';
 /** A face's expression: sets the brows over the eyes and the mouth's shape. */
 export type Mood = 'calm' | 'fierce' | 'smug' | 'sad' | 'surprised' | 'happy';
 export type MouthStyle = 'line' | 'smile' | 'grin' | 'smirk' | 'frown' | 'shout' | 'snarl';
@@ -79,6 +80,8 @@ export const mx = (a: V3, s: number): V3 => [a[0] * s, a[1], a[2]];
 export class Model {
   parts: Part[] = [];
   decals: Decal[] = [];
+  /** Height of a person's neck, set by figure(): proportions are stretched about it. */
+  neckY?: number;
   private gid = 0;
 
   /** A new line group: parts in different groups get ink lines between them. */
@@ -130,4 +133,53 @@ export class Model {
   mouth(p: V3, n: V3, kind: 'mouth' | 'fang' | 'blush' | 'nose' = 'mouth', mstyle?: MouthStyle): void {
     this.decals.push({ kind, p, n: norm3(n), mstyle });
   }
+}
+
+/**
+ * Heroic proportions for a person built chibi-style: the body below the neck is
+ * stretched to `body`× its height and the head (with anything above the neck) shrunk
+ * to `head`×, so the figure stands about five heads tall. Widths below the neck are
+ * kept, so limbs and torso come out long and slender. Feet stay on the ground.
+ */
+export function heroic(m: Model, body = 1.45, head = 0.72) {
+  const ny = m.neckY;
+  if (ny === undefined) return;
+  const band = 0.04;
+  const f = (p: V3): V3 => {
+    const y = p[1];
+    if (y <= ny) return [p[0], y * body, p[2]];
+    const t = Math.min(1, (y - ny) / band);
+    const s = 1 + (head - 1) * t;
+    return [p[0] * s, ny * body + (y - ny) * head, p[2] * s];
+  };
+  const k = (y: number) => (y <= ny ? 1 : 1 + (head - 1) * Math.min(1, (y - ny) / band));
+  for (const pt of m.parts) {
+    if (pt.kind === 'sph') {
+      const s = k(pt.c[1]);
+      pt.c = f(pt.c);
+      pt.r *= s;
+    } else if (pt.kind === 'ell') {
+      const s = k(pt.c[1]);
+      const flat = pt.rot[0] === 0 && pt.rot[1] === 0 && pt.rot[2] === 0;
+      pt.c = f(pt.c);
+      pt.r = [pt.r[0] * s, pt.r[1] * s * (flat && s === 1 ? body : 1), pt.r[2] * s];
+    } else pt.pts = pt.pts.map(f);
+  }
+  for (const d of m.decals) d.p = f(d.p);
+  // a tall hat or a raised staff may now reach past the top of the sprite: shrink to fit
+  let top = 0;
+  for (const pt of m.parts) top = Math.max(top, pt.kind === 'sph' ? pt.c[1] + pt.r : pt.kind === 'ell' ? pt.c[1] + Math.max(...pt.r) : Math.max(...pt.pts.map((q) => q[1])));
+  const fit = 0.97 / top;
+  if (fit >= 1) return;
+  const g = (p: V3): V3 => [p[0] * fit, p[1] * fit, p[2] * fit];
+  for (const pt of m.parts) {
+    if (pt.kind === 'sph') {
+      pt.c = g(pt.c);
+      pt.r *= fit;
+    } else if (pt.kind === 'ell') {
+      pt.c = g(pt.c);
+      pt.r = g(pt.r);
+    } else pt.pts = pt.pts.map(g);
+  }
+  for (const d of m.decals) d.p = g(d.p);
 }

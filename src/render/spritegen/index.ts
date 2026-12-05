@@ -1,6 +1,6 @@
 // Renders a unit kind's sprite frames (pure; returns RGBA pixels).
 
-import { Model, type Pose } from './model';
+import { Model, heroic, type Pose } from './model';
 import { rasterize } from './render';
 import { shade } from './shade';
 import { paletteFor, type ElementKey, type SideId } from './palette';
@@ -50,6 +50,7 @@ export function buildModel(kindId: string, frame: FrameIndex): Model {
   const m = new Model();
   const design = DESIGNS[kindId] ?? DESIGNS.sigil;
   design.build(m, { ...FRAME_POSES[frame], frame });
+  heroic(m);
   return m;
 }
 

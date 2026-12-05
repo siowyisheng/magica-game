@@ -515,7 +515,7 @@ S.gorgon = {
       arms: (s) => (s > 0 ? [[0.05, -0.08, 0.05], [0.06, -0.13, 0.11]] : [[-0.06, -0.05, 0.07], [-0.05, -0.02, 0.14]]),
     });
     const { hc, r, waistY, lift } = f;
-    eyes(m, hc, r, 'slit', 'iris', 0.4, -0.18, 'smug', 'hair');
+    eyes(m, hc, r, 'snake', 'iris', 0.4, -0.18, 'smug', 'hair');
     mouthAt(m, hc, r, -0.55, 'mouth', 0, 'smirk');
     hairCap(m, hc, r, 'hair', false);
     m.ell(add(hc, [0, 0.07, 0.04]), [r * 1.0, 0.014, r * 0.9], 'gold', [-0.2, 0, 0]);
