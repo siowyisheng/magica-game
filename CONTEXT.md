@@ -56,7 +56,7 @@ A single-player series of 30 Battles against the AI, played in order: winning a 
 _Avoid_: Story mode, career
 
 **Battle**:
-One match of the Campaign, on its own hand-built map, which is usually unfair on purpose: different ground and spawn spots for each Side, and in later Battles the enemy controlling a Magic Stone or two at the start, holding more Mana, or having Familiars already on the map. The Battle fixes everything about the enemy (Master, Loadout, Signature, AI difficulty), and the enemy's Loadout holds only Familiars from the player's Collection at that point plus the Battle's Featured Familiar; the player brings any Master and their Campaign Loadout. It has a name and a short briefing given by the Coach, and it is won only by killing the enemy Master; losing the player's Master, or reaching the Time Limit, loses it.
+One match of the Campaign, on its own hand-built map, which is usually unfair on purpose: different ground and spawn spots for each Side, and in later Battles the enemy controlling a Magic Stone or two at the start, or having Familiars already on the map; either Side may start with extra Mana. The Battle fixes everything about the enemy (Master, Loadout, Signature, AI difficulty), and the enemy's Loadout holds only Familiars from the player's Collection at that point plus the Battle's Featured Familiar; the player brings any Master and their Campaign Loadout. It has a name and a short briefing given by the Coach, and it is won only by killing the enemy Master; losing the player's Master, or reaching the Time Limit, loses it.
 _Avoid_: Level (that word belongs to the AI's difficulty), stage, mission
 
 **Collection**:

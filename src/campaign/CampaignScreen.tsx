@@ -219,7 +219,8 @@ function BattleCard({ index, onClose }: { index: number; onClose: () => void }) 
             <MapPreview index={index} />
             <div className="battle-facts muted">
               {stones} Magic Stones · you start with {mine}, they start with {theirs} · {clockText(b.clock)}
-              {b.enemyMana ? ` · they have ${b.enemyMana} extra Mana` : ''}
+              {b.playerMana ? ` · you start with ${b.playerMana} extra Mana` : ''}
+              {b.enemyMana ? ` · they start with ${b.enemyMana} extra Mana` : ''}
               {b.garrison ? ` · ${Object.keys(b.garrison).length} enemy Familiar${Object.keys(b.garrison).length > 1 ? 's' : ''} already out` : ''}
             </div>
           </div>

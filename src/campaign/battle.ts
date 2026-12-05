@@ -24,6 +24,8 @@ export interface Battle {
   clock: number;
   /** Extra starting Mana for the enemy. */
   enemyMana?: number;
+  /** Extra starting Mana for the player (to make up for the enemy's head start). */
+  playerMana?: number;
   /** Enemy Familiars on the map at the start, by their map letter. */
   garrison?: Record<string, string>;
   /**
@@ -142,6 +144,7 @@ export function startBattle(b: Battle, index: number, army: PlayerArmy, seed = D
     featured: [null, UNLOCKS[index]],
     seed,
   });
+  m.sides[0].mana += b.playerMana ?? 0;
   m.sides[1].mana += b.enemyMana ?? 0;
   for (const g of garrison) {
     const k = kindOf(g.kind);

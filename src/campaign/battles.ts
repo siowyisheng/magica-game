@@ -428,6 +428,7 @@ export const BATTLES: Battle[] = [
     master: 'vampire',
     signature: 'monk',
     clock: 90,
+    playerMana: 80,
     map: [
       '_ _ . . . . . . . . . . . . . . . _',
       ' _ . . . . . . . . O . O . . . 2 . _',
@@ -474,6 +475,7 @@ export const BATTLES: Battle[] = [
     master: 'valkyr',
     signature: 'angel',
     clock: 660,
+    playerMana: 60,
     map: [
       '_ _ . . . . . . . . . . . . . . . . _',
       ' _ . . . . . . . . . ^ ^ ^ ^ . . 2 . _',
@@ -548,6 +550,7 @@ export const BATTLES: Battle[] = [
     master: 'magus',
     signature: 'pyromancer',
     clock: 600,
+    playerMana: 60,
     garrison: { a: 'salamander' },
     map: [
       '_ _ . . . . . . . . . . . . . . . . _',
@@ -573,6 +576,7 @@ export const BATTLES: Battle[] = [
     master: 'satyr',
     signature: 'wolf',
     clock: 900,
+    playerMana: 60,
     enemyMana: 10,
     map: [
       '_ _ . . . . . . . . . . . . . . . . . _',
@@ -594,11 +598,11 @@ export const BATTLES: Battle[] = [
   },
   {
     name: "The Lancer's Gate",
-    brief: "The Lancer holds the Citadel's outer gate, with a guard standing in it. Break the gate, or find another way round it.",
+    brief: "The Lancer holds the Citadel's outer gate. Break through the wall, or find another way round it.",
     master: 'lancer',
     signature: 'minotaur',
     clock: 540,
-    garrison: { a: 'treant' },
+    playerMana: 80,
     map: [
       '_ _ . . . . . . . . . . X . . . . . . _',
       ' _ . . . . . . . . . . X . . . . . 2 . _',
@@ -606,7 +610,7 @@ export const BATTLES: Battle[] = [
       ' . . . . . . . . . . X . . . . . . . . .',
       '. . . . , . . . . . X . . . . . . R . .',
       ' . . . . . . . . . X . . . S . . . . . .',
-      '. . . . . . . . . . a . . . . . . . . .',
+      '. . . . . . . . . . . . . . . . . . . .',
       ' . . S . . . . . . X . . . . . . . . . .',
       '. . . . . . . . . . X . . . . , , . . .',
       ' . . . . . . . . . . X . . . . . . S . .',
@@ -623,6 +627,7 @@ export const BATTLES: Battle[] = [
     master: 'efreet',
     signature: 'griffin',
     clock: 780,
+    playerMana: 80,
     enemyMana: 5,
     garrison: { a: 'newt' },
     map: [
@@ -649,6 +654,7 @@ export const BATTLES: Battle[] = [
     master: 'warlock',
     signature: 'giant',
     clock: 1200,
+    playerMana: 80,
     enemyMana: 5,
     garrison: { b: 'beetle' },
     map: [
@@ -675,6 +681,7 @@ export const BATTLES: Battle[] = [
     master: 'oni',
     signature: 'titan',
     clock: 1080,
+    playerMana: 80,
     enemyMana: 15,
     garrison: { a: 'minotaur' },
     map: [
