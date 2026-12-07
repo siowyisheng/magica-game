@@ -938,8 +938,14 @@ button.link:hover:not(:disabled) { background: none; color: var(--text); }
 .vs-face.green { border-color: #4bd06a; }
 .vs-face img { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
 .random-q { font: 900 30px/1 'Trebuchet MS', sans-serif; color: #8ea0d6; }
-.army-master { display: flex; align-items: center; gap: 10px; }
-.army-master select { min-width: 200px; }
+.army-master { display: flex; align-items: stretch; gap: 10px; padding: 6px 8px; background: #0d102066; border: 1px solid #ffffff10; border-radius: 4px; }
+.army-master select { min-width: 200px; align-self: flex-start; }
+.master-stage { width: 96px; min-height: 120px; flex: none; display: flex; align-items: flex-end; justify-content: center; border: 2px solid #4bd06a; border-radius: 6px; background: radial-gradient(ellipse at 50% 92%, #4bd06a33 0 22%, transparent 23%), linear-gradient(#141a30, #0b0d16); }
+.master-stage.random { background: linear-gradient(#141a30, #0b0d16); align-items: center; }
+.master-sprite { width: 88px; height: 110px; image-rendering: pixelated; }
+.master-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.master-stats { display: flex; flex-direction: column; gap: 3px; }
+.master-stats .stat-bars { max-width: 320px; }
 .army-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; max-height: 280px; overflow-y: auto; padding-right: 2px; }
 .army-tile { position: relative; }
 .army-pick { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 3px 2px; min-height: 0; }

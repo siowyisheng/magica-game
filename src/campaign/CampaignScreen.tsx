@@ -2,13 +2,15 @@
 // enemy, map preview and the army to bring), the Collection, and the New Familiar card.
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { axialToOffset, gradeOf, kindOf, MASTERS } from '../rules';
+import { abilityDisplayName, alignmentBonus, axialToOffset, gradeOf, INCOME_MULTIPLIER, kindOf, MASTERS } from '../rules';
 import { unitIconUrl, unitPortraitUrl } from '../render/sprites';
 import { useGame } from '../store';
 import { AnimatedSprite } from '../ui/AnimatedSprite';
 import { FamiliarDetail } from '../ui/FamiliarCard';
 import { GradeBadge } from '../ui/Grade';
+import { AlignmentIcon, ElementIcon } from '../ui/icons';
 import { SignatureStar } from '../ui/LoadoutView';
+import { abilityText, hiddenStat, StatGrid } from '../ui/Stats';
 import { battleMap, isHard, REGIONS } from './battle';
 import { BATTLES } from './battles';
 import { armyPicks, campaignCount, isOpen, nextBattle, useCampaign } from './campaign';
@@ -245,19 +247,22 @@ function BattleCard({ index, onClose }: { index: number; onClose: () => void }) 
             </div>
             <div className="set-head">Your Master</div>
             <div className="army-master">
-              <div className="vs-face green">
-                {progress.master !== 'random' ? <img src={unitPortraitUrl(progress.master, 0)} alt="" /> : <span className="random-q">?</span>}
+              <div className={`master-stage ${progress.master === 'random' ? 'random' : ''}`}>
+                {progress.master !== 'random' ? <AnimatedSprite kind={progress.master} side={0} className="master-sprite" /> : <span className="random-q">?</span>}
               </div>
-              <select value={progress.master} onChange={(e) => setArmy({ master: e.target.value })} aria-label="Your Master">
-                <option value="random">Random Master</option>
-                {[...MASTERS]
-                  .sort((a, c) => a.name.localeCompare(c.name))
-                  .map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.name}
-                    </option>
-                  ))}
-              </select>
+              <div className="master-side">
+                <select value={progress.master} onChange={(e) => setArmy({ master: e.target.value })} aria-label="Your Master">
+                  <option value="random">Random Master</option>
+                  {[...MASTERS]
+                    .sort((a, c) => a.name.localeCompare(c.name))
+                    .map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                </select>
+                <MasterStats id={progress.master} clock={b.clock} />
+              </div>
             </div>
             <div className="set-head">
               Your Loadout{' '}
@@ -293,6 +298,32 @@ function BattleCard({ index, onClose }: { index: number; onClose: () => void }) 
             </div>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The chosen Master's stats, as at the start of the Battle (Day or Night), and its Ability. */
+function MasterStats({ id, clock }: { id: string; clock: number }) {
+  const k = MASTERS.find((m) => m.id === id);
+  if (!k) return <div className="muted small master-stats">A Master is picked at random when the Battle starts.</div>;
+  const align = alignmentBonus(k.alignment, clock);
+  return (
+    <div className="master-stats">
+      <div className="master-tags">
+        <b>{k.name}</b> {k.element && <ElementIcon element={k.element} />} {k.alignment !== 'none' && <AlignmentIcon alignment={k.alignment} />}
+        {align !== 0 && (
+          <span className={`small ${align > 0 ? 'good' : 'bad'}`} title={`${align > 0 ? 'Stronger' : 'Weaker'} at the start of this Battle`}>
+            {' '}
+            {align > 0 ? '+' : '−'}
+            {Math.abs(align)}
+          </span>
+        )}
+        <span className="muted small"> · Mana Income {INCOME_MULTIPLIER * (k.stats.mana ?? 0)}/h per Stone</span>
+      </div>
+      <StatGrid stats={k.stats} align={align} size={12} hide={hiddenStat(k)} />
+      <div className="small">
+        <span className="ability-name">{abilityDisplayName(k)}</span>: <span className="muted">{abilityText(k.ability)}</span>
       </div>
     </div>
   );
